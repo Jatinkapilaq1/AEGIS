@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AEGIS Workspace</title>
+  <link rel="stylesheet" href="/css/workspace.css" />
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="brand">
+      <span class="brand-mark">A</span>
+      <span class="brand-name">AEGIS</span>
+      <span class="brand-sub">workspace</span>
+    </div>
+    <div class="panel-label">Assessments</div>
+    <button id="new-session" class="btn block">New assessment</button>
+    <div id="sidebar-sessions" class="sess-list"></div>
+    <div class="panel-label">Artifacts</div>
+    <div id="artifact-panel"></div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <div class="topbar-left">
+        <span class="topbar-mark">A</span>
+        <span class="topbar-name">AEGIS</span>
+        <span class="target-chip" id="target-chip">no target bound</span>
+      </div>
+      <div class="topbar-right">
+        <span class="conn" id="conn-dot">connecting…</span>
+        <button id="palette-btn" class="btn small" title="Command palette (Ctrl+K)">/</button>
+      </div>
+    </header>
+
+    <nav class="view-nav" id="view-nav">
+      <button class="view-nav-btn" data-view="dashboard">Dashboard</button>
+      <button class="view-nav-btn" data-view="assessment">Current Assessment</button>
+      <button class="view-nav-btn" data-view="findings">Findings</button>
+      <button class="view-nav-btn" data-view="remediation">Remediation</button>
+      <button class="view-nav-btn" data-view="report">Report</button>
+    </nav>
+
+    <div class="split">
+      <div id="dashboard" class="dashboard"></div>
+      <section class="conversation" id="conversation-section">
+        <div id="conversation-log" class="log"></div>
+        <footer class="composer">
+          <textarea id="composer-input" rows="2" placeholder="Ask AEGIS or type /scan, /report…"></textarea>
+          <div class="composer-actions">
+            <button id="composer-stop" class="btn small ghost">Stop</button>
+            <button id="composer-send" class="btn">Send</button>
+          </div>
+        </footer>
+      </section>
+
+      <section class="view" id="view-findings">
+        <div id="view-findings-panel"></div>
+      </section>
+
+      <section class="view" id="view-remediation">
+        <div id="view-remediation-panel"></div>
+      </section>
+
+      <section class="view" id="view-report">
+        <div id="view-report-panel"></div>
+        <div id="view-report-history"></div>
+      </section>
+
+      <aside class="right">
+        <div class="panel">
+          <div class="panel-label">Context</div>
+          <div id="context-panel"></div>
+        </div>
+        <div class="panel" id="deps-panel-wrap">
+          <div class="panel-label">System</div>
+          <div id="deps-panel"></div>
+        </div>
+        <div class="panel">
+          <div class="panel-label">Assessment</div>
+          <div id="run-panel"></div>
+        </div>
+        <div class="panel">
+          <div class="panel-label">Findings</div>
+          <div id="assessment-panel"></div>
+        </div>
+        <div class="panel">
+          <div class="panel-label">Investigation</div>
+          <div id="evidence-panel"></div>
+          <div id="graph-panel"></div>
+        </div>
+        <div class="panel">
+          <div class="panel-label">Plan</div>
+          <div id="plan-panel"></div>
+        </div>
+        <div class="panel" id="participants-panel-wrap">
+          <div class="panel-label">Participants</div>
+          <div id="participants-panel"></div>
+        </div>
+        <div class="panel" id="remediation-panel-wrap">
+          <div class="panel-label">Remediation</div>
+          <div id="remediation-panel"></div>
+        </div>
+        <div class="panel">
+          <div class="panel-label">Report</div>
+          <div id="report-panel"></div>
+        </div>
+      </aside>
+    </div>
+  </main>
+
+  <div id="notifications" class="notifications"></div>
+  <div id="assessment-modal"></div>
+
+  <script type="module" src="/js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,73 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+dist/
+build/
+*.egg
+
+# Virtual environment
+.venv/
+.env
+
+# Runtime data (auto-created at startup)
+data/sessions/
+data/artifacts/
+data/feeds_cache/
+data/nuclei_cache/
+data/nuclei_config/
+data/scan_tmp/
+data/source_scans/
+data/pip_cache/
+data/ollama_models/
+data/pycache/
+data/.writer
+
+# Generated reports
+reports/
+
+# OS / editor files
+*.log
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+*.swo
+*~
+.vscode/
+.idea/
+
+# Test / coverage output
+.pytest_cache/
+.coverage
+htmlcov/
+.uncover-config/
+
+# Developer temp files
+.tmp/
+
+# Installers / archives that should never be committed
+data/*.exe
+data/*.zip
+
+# Bundled tools (large binaries)
+tools/nuclei/
+tools/python312/
+tools/ollama/
+tools/httpx/
+tools/ffuf/
+tools/sqlmap/
+
+# Unrelated projects
+phishguard/
+nuclei/
+
+# Large archives / unused binaries
+tools/cloudflared.exe
+tools/nuclei.zip
+
+# Runtime template artifacts (regenerated on boot)
+data/templates/.checksum
+data/templates/.new-additions
+data/templates/.templates-index

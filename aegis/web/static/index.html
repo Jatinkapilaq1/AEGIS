@@ -1,0 +1,1210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>AEGIS &mdash; AI Security Agent</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%232dd4bf' d='M16 2l12 5v8c0 7.6-5 13.6-12 15C9 28.6 4 22.6 4 15V7z'/%3E%3Cpath fill='%230b0d10' d='M16 6.5l7 3v5.6c0 5-3.3 9-7 10-3.7-1-7-5-7-10v-5.6z'/%3E%3Cpath fill='%232dd4bf' d='M12 16.5l2.5 2.5 5.5-5.5' stroke='%232dd4bf' stroke-width='2' fill='none'/%3E%3C/svg%3E" />
+<style>
+  :root {
+    --bg: #0b0d10;
+    --bg2: #111318;
+    --bg3: #171a20;
+    --bg4: #1d2129;
+    --border: #23272f;
+    --border2: #2e333d;
+    --text: #e6e8ec;
+    --muted: #9aa0aa;
+    --faint: #5f6672;
+    --accent: #2dd4bf;
+    --accent-soft: rgba(45, 212, 191, .12);
+    --blue: #38bdf8;
+    --crit: #f87171;
+    --crit-bg: rgba(248, 113, 113, .1);
+    --high: #fb923c;
+    --high-bg: rgba(251, 146, 60, .1);
+    --medium: #facc15;
+    --medium-bg: rgba(250, 204, 21, .1);
+    --low: #60a5fa;
+    --low-bg: rgba(96, 165, 250, .1);
+    --mono: "Cascadia Code", "JetBrains Mono", Consolas, monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    background: var(--bg); color: var(--text);
+    font-family: "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+    font-size: 14px; line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+    overflow: hidden;
+  }
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: #2a2f38; border-radius: 8px; border: 2px solid var(--bg); }
+  ::-webkit-scrollbar-thumb:hover { background: #3a4150; }
+
+  .app { display: grid; grid-template-columns: 272px 1fr; height: 100vh; }
+
+  /* ============ SIDEBAR ============ */
+  .sidebar {
+    background: var(--bg2); border-right: 1px solid var(--border);
+    display: flex; flex-direction: column; min-height: 0;
+  }
+  .brand { display: flex; align-items: center; gap: 12px; padding: 18px 18px 14px; }
+  .brand .mark { width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center;
+    background: linear-gradient(135deg, var(--accent), #0e9f8f); box-shadow: 0 4px 14px rgba(45,212,191,.25); }
+  .brand .name { font-weight: 700; font-size: 17px; letter-spacing: .04em; }
+  .brand .sub { font-size: 11px; color: var(--faint); letter-spacing: .06em; text-transform: uppercase; }
+  .new-btn {
+    margin: 6px 14px 14px; padding: 11px; border-radius: 10px; border: 1px solid var(--border2);
+    background: var(--bg3); color: var(--text); cursor: pointer; font-weight: 600; font-size: 13.5px;
+    display: flex; align-items: center; justify-content: center; gap: 8px; transition: all .15s;
+  }
+  .new-btn:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+  .hist-label { font-size: 11px; color: var(--faint); letter-spacing: .1em; text-transform: uppercase;
+    padding: 10px 18px 6px; }
+  .sessions { flex: 1; overflow-y: auto; padding: 0 10px; min-height: 0; }
+  .sess {
+    padding: 10px 10px; border-radius: 9px; cursor: pointer; margin-bottom: 2px;
+    display: flex; align-items: center; gap: 10px; transition: background .12s;
+  }
+  .sess:hover { background: var(--bg3); }
+  .sess.active { background: var(--bg4); }
+  .sess .dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+  .sess .dot.idle, .sess .dot.running { background: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); animation: pulse 1.2s infinite; }
+  .sess .dot.done { background: var(--accent); }
+  .sess .dot.error { background: var(--crit); }
+  @keyframes pulse { 50% { opacity: .4; } }
+  .sess .t { min-width: 0; }
+  .sess .t .url { font-size: 12.5px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sess .t .meta { font-size: 11px; color: var(--faint); }
+  .sess .count { margin-left: auto; font-size: 11px; color: var(--accent); font-weight: 600; flex-shrink: 0; }
+  .sidebar-foot { padding: 12px 14px; border-top: 1px solid var(--border); }
+  .foot-row { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
+  .foot-row .kv { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .foot-row .k { font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); }
+  .foot-row .v { font-family: var(--mono); font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .switch { position: relative; width: 34px; height: 19px; flex-shrink: 0; }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .slider { position: absolute; inset: 0; background: var(--bg4); border: 1px solid var(--border2);
+    border-radius: 20px; cursor: pointer; transition: .2s; }
+  .slider::before { content: ""; position: absolute; height: 13px; width: 13px; left: 3px; top: 2px;
+    background: var(--muted); border-radius: 50%; transition: .2s; }
+  .switch input:checked + .slider { background: var(--accent-soft); border-color: var(--accent); }
+  .switch input:checked + .slider::before { transform: translateX(14px); background: var(--accent); }
+
+  /* ============ MAIN ============ */
+  .main { display: flex; flex-direction: column; min-width: 0; height: 100vh; }
+  .topbar {
+    display: flex; align-items: center; gap: 12px; padding: 12px 22px;
+    border-bottom: 1px solid var(--border); background: rgba(11,13,16,.8); backdrop-filter: blur(6px);
+  }
+  .target-chip {
+    display: flex; align-items: center; gap: 8px; font-family: var(--mono); font-size: 12.5px;
+    color: var(--muted); background: var(--bg3); border: 1px solid var(--border2); padding: 6px 12px;
+    border-radius: 8px; max-width: 46vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .target-chip::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); flex-shrink: 0; }
+  .status { margin-left: auto; display: flex; align-items: center; gap: 8px; font-size: 12.5px;
+    color: var(--faint); letter-spacing: .04em; }
+  .status .pill { display: flex; align-items: center; gap: 7px; padding: 5px 12px; border-radius: 20px;
+    font-weight: 600; font-size: 12px; border: 1px solid var(--border2); background: var(--bg3); }
+  .status .pill::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--faint); }
+  .status .pill.running { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+  .status .pill.running::before { background: var(--accent); animation: pulse 1.2s infinite; }
+  .status .pill.done { color: var(--accent); border-color: #1b5c52; }
+  .status .pill.done::before { background: var(--accent); }
+  .status .pill.error { color: var(--crit); border-color: var(--crit); }
+  .status .pill.error::before { background: var(--crit); }
+  .icon-btn { background: var(--bg3); border: 1px solid var(--border2); color: var(--muted); width: 34px; height: 34px;
+    border-radius: 8px; cursor: pointer; display: grid; place-items: center; transition: all .15s; }
+  .icon-btn:hover { color: var(--accent); border-color: var(--accent); }
+
+  /* ============ MESSAGES ============ */
+  .messages { flex: 1; overflow-y: auto; scroll-behavior: smooth; }
+  .messages-inner { max-width: 880px; margin: 0 auto; padding: 28px 26px 40px; }
+  .msg { padding: 18px 0; border-bottom: 1px solid var(--border); }
+  .msg:last-child { border-bottom: none; }
+  .msg-user { display: flex; justify-content: flex-end; padding: 10px 0; }
+  .msg-user .bubble { background: var(--bg4); border: 1px solid var(--border2); border-radius: 14px 14px 4px 14px;
+    padding: 10px 16px; max-width: 72%; font-size: 13.5px; }
+  .msg-user .bubble .murl { font-family: var(--mono); font-size: 12.5px; color: var(--blue); word-break: break-all; }
+  .stage { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .stage .tag { font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--accent);
+    font-weight: 700; }
+  .stage .line { flex: 1; height: 1px; background: linear-gradient(90deg, var(--border2), transparent); }
+  .stage-title { font-size: 15px; font-weight: 650; color: var(--text); margin-bottom: 10px; }
+  .line { font-size: 13.5px; color: var(--muted); margin: 3px 0; padding-left: 2px; }
+  .line.ok { color: var(--accent); }
+  .line.warn { color: #e5c07b; }
+  .line.promo { color: #c792ea; }
+  .line.error { color: var(--crit); }
+  .line.find { font-family: var(--mono); font-size: 12px; color: #cdd3dc; padding: 5px 10px;
+    background: var(--bg3); border: 1px solid var(--border); border-radius: 7px; margin-top: 4px; }
+  .line.banner { color: var(--accent); font-family: var(--mono); }
+
+  .notice { display: flex; gap: 12px; padding: 12px 14px; border-radius: 10px; font-size: 12.5px;
+    background: var(--accent-soft); border: 1px solid rgba(45,212,191,.25); color: #b7ece4; margin: 4px 0; }
+  .notice.warn { background: rgba(229,192,123,.08); border-color: rgba(229,192,123,.25); color: #e5c07b; }
+  .notice.error { background: var(--crit-bg); border-color: rgba(248,113,113,.3); color: #fca5a5; }
+  .notice svg { flex-shrink: 0; margin-top: 1px; }
+
+  /* findings */
+  .findings-wrap { margin-top: 6px; display: flex; flex-direction: column; gap: 10px; }
+  .sev-summary { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 4px; }
+  .sev { display: flex; align-items: center; gap: 8px; background: var(--bg3); border: 1px solid var(--border);
+    padding: 7px 12px; border-radius: 9px; font-size: 12.5px; }
+  .sev .n { font-weight: 800; font-size: 15px; }
+  .sev .l { color: var(--muted); text-transform: capitalize; }
+  .sev.critical .n, .sev.critical .l { color: var(--crit); }
+  .sev.high .n, .sev.high .l { color: var(--high); }
+  .sev.medium .n, .sev.medium .l { color: var(--medium); }
+  .sev.low .n, .sev.low .l { color: var(--low); }
+  .finding {
+    background: var(--bg3); border: 1px solid var(--border); border-radius: 11px; overflow: hidden;
+  }
+  .finding-head { display: flex; align-items: center; gap: 10px; padding: 11px 14px; border-bottom: 1px solid var(--border); }
+  .finding-head .dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
+  .finding-head .name { font-weight: 650; font-size: 13.5px; flex: 1; }
+  .badge { font-family: var(--mono); font-size: 10px; letter-spacing: .08em; text-transform: uppercase;
+    padding: 3px 9px; border-radius: 20px; font-weight: 700; }
+  .b-critical { color: var(--crit); background: var(--crit-bg); }
+  .b-high { color: var(--high); background: var(--high-bg); }
+  .b-medium { color: var(--medium); background: var(--medium-bg); }
+  .b-low { color: var(--low); background: var(--low-bg); }
+  .b-info { color: var(--muted); background: var(--bg4); }
+  .finding-body { padding: 11px 14px; font-size: 13px; color: var(--muted); }
+  .finding-body .at { font-family: var(--mono); font-size: 11.5px; color: var(--faint); margin-bottom: 7px; word-break: break-all; }
+  .finding-body .desc { color: #c6ccd5; }
+  .finding-body .evidence { margin-top: 8px; font-family: var(--mono); font-size: 11.5px; color: #b9c2cc;
+    background: var(--bg); border: 1px dashed var(--border2); border-radius: 7px; padding: 8px 10px; word-break: break-word; }
+  .finding-body .tags { margin-top: 9px; display: flex; gap: 6px; flex-wrap: wrap; }
+  .finding-body .src { margin-top: 9px; display: flex; gap: 6px; }
+  .tag { font-family: var(--mono); font-size: 10.5px; color: var(--blue); border: 1px solid rgba(56,189,248,.25);
+    background: rgba(56,189,248,.06); padding: 2px 8px; border-radius: 8px; }
+  .src-badge { font-family: var(--mono); font-size: 10px; color: var(--accent); border: 1px solid rgba(45,212,191,.3);
+    background: var(--accent-soft); padding: 2px 8px; border-radius: 8px; }
+
+  /* metrics */
+  .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin-top: 6px; }
+  .metric { background: var(--bg3); border: 1px solid var(--border); border-radius: 11px; padding: 14px 16px; }
+  .metric .label { font-size: 10.5px; letter-spacing: .1em; text-transform: uppercase; color: var(--faint); }
+  .metric .value { font-family: var(--mono); font-size: 24px; font-weight: 800; margin-top: 6px; color: var(--text); }
+  .metric .value.danger { color: var(--crit); }
+  .metric .value.accent { color: var(--accent); }
+  .metric .sub { font-size: 11.5px; color: var(--faint); margin-top: 2px; }
+  .risk-bar { height: 6px; border-radius: 4px; background: var(--bg4); overflow: hidden; margin-top: 8px; }
+  .risk-bar i { display: block; height: 100%; border-radius: 4px; background: linear-gradient(90deg, var(--accent), var(--high)); }
+  .sev-chips { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+  .sev-chip { font-family: var(--mono); font-size: 10px; padding: 2px 8px; border-radius: 20px; font-weight: 700; }
+  .sev-chip.critical { color: var(--crit); background: var(--crit-bg); }
+  .sev-chip.high { color: var(--high); background: var(--high-bg); }
+  .sev-chip.medium { color: var(--medium); background: var(--medium-bg); }
+  .sev-chip.low { color: var(--low); background: var(--low-bg); }
+  .sev-chip.info { color: var(--muted); background: var(--bg4); }
+
+  /* markdown narrative */
+  .md { font-size: 13.5px; color: #cdd3dc; line-height: 1.7; }
+  .md h1, .md h2, .md h3 { color: var(--text); font-size: 15px; margin: 14px 0 6px; }
+  .md p { margin: 6px 0; }
+  .md ul, .md ol { margin: 6px 0 6px 20px; }
+  .md li { margin: 3px 0; }
+  .md code { font-family: var(--mono); font-size: 12px; background: var(--bg4); border: 1px solid var(--border2);
+    padding: 1px 6px; border-radius: 5px; color: #7dd3fc; }
+  .md pre { background: var(--bg2); border: 1px solid var(--border); border-radius: 9px; padding: 12px 14px;
+    overflow-x: auto; margin: 8px 0; }
+  .md pre code { background: none; border: none; padding: 0; color: #b9c2cc; }
+  .md strong { color: var(--text); font-weight: 650; }
+  .md blockquote { border-left: 3px solid var(--accent); padding-left: 12px; color: var(--muted); margin: 8px 0; }
+
+  /* attack chain */
+  .chain { margin-top: 8px; display: flex; flex-direction: column; gap: 10px; }
+  .chain .chain-intro { margin-bottom: 2px; }
+  .step { background: var(--bg3); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+  .step-head { display: flex; align-items: center; gap: 12px; padding: 11px 14px; border-bottom: 1px solid var(--border);
+    background: var(--bg2); }
+  .step-n { width: 26px; height: 26px; border-radius: 50%; background: linear-gradient(135deg, var(--accent), #0e9f8f);
+    color: #06251f; font-weight: 800; font-size: 13px; display: grid; place-items: center; flex-shrink: 0; }
+  .step-title { font-weight: 650; font-size: 13.5px; flex: 1; }
+  .step-arrow { color: var(--faint); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; }
+  .step-body { padding: 11px 14px; display: flex; flex-direction: column; gap: 8px; }
+  .step-row { display: grid; grid-template-columns: 108px 1fr; gap: 12px; font-size: 12.5px; align-items: start; }
+  .step-row .k { color: var(--faint); font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; padding-top: 2px; }
+  .step-row .v { color: #c6ccd5; word-break: break-word; }
+  .step-row .v.fix { color: var(--accent); }
+  .step-row pre.example { grid-column: 2; background: var(--bg2); border: 1px solid var(--border); border-radius: 8px;
+    padding: 9px 11px; font-family: var(--mono); font-size: 11.5px; color: #b9c2cc; white-space: pre-wrap; word-break: break-word; }
+
+  /* report card */
+  .report-card { display: flex; align-items: center; gap: 16px; margin-top: 8px; padding: 16px 18px;
+    background: linear-gradient(135deg, var(--accent-soft), transparent);
+    border: 1px solid rgba(45,212,191,.3); border-radius: 12px; }
+  .report-card .ic { width: 42px; height: 42px; border-radius: 10px; background: var(--accent);
+    display: grid; place-items: center; color: #06251f; flex-shrink: 0; }
+  .report-card .meta { flex: 1; min-width: 0; }
+  .report-card .meta .t { font-weight: 650; font-size: 14px; }
+  .report-card .meta .s { font-family: var(--mono); font-size: 11.5px; color: var(--muted); word-break: break-all; }
+  .dl-btn { background: var(--accent); color: #06251f; border: none; border-radius: 9px; padding: 9px 16px;
+    font-weight: 700; font-size: 13px; cursor: pointer; display: inline-flex; align-items: center; gap: 7px; text-decoration: none; }
+  .dl-btn:hover { filter: brightness(1.08); }
+
+  /* prompt */
+  .prompt-box { margin-top: 10px; background: var(--bg3); border: 1px solid var(--accent); border-radius: 11px; padding: 14px; }
+  .prompt-box .q { font-size: 13px; color: var(--text); margin-bottom: 10px; font-weight: 600; }
+  .prompt-box .controls { display: flex; gap: 8px; flex-wrap: wrap; }
+  .btn { padding: 8px 16px; border-radius: 8px; border: 1px solid var(--border2); background: var(--bg4);
+    color: var(--text); font-weight: 600; font-size: 13px; cursor: pointer; transition: all .15s; }
+  .btn:hover { border-color: var(--accent); color: var(--accent); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #06251f; }
+  .btn.primary:hover { filter: brightness(1.08); color: #06251f; }
+  .prompt-box input, .prompt-box select {
+    background: var(--bg2); border: 1px solid var(--border2); color: var(--text); border-radius: 8px;
+    padding: 8px 12px; font-family: var(--mono); font-size: 13px; outline: none; flex: 1; min-width: 180px;
+  }
+  .prompt-box input:focus, .prompt-box select:focus { border-color: var(--accent); }
+
+  /* welcome */
+  .welcome { display: flex; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; min-height: 60vh; padding: 20px; }
+  .welcome .mark { width: 60px; height: 60px; border-radius: 18px; display: grid; place-items: center;
+    background: linear-gradient(135deg, var(--accent), #0e9f8f); box-shadow: 0 10px 40px rgba(45,212,191,.3); margin-bottom: 22px; }
+  .welcome h1 { font-size: 26px; font-weight: 800; letter-spacing: -.02em; }
+  .welcome p { color: var(--muted); max-width: 540px; margin-top: 10px; font-size: 14px; }
+  .welcome .actions { display: flex; gap: 10px; margin-top: 24px; }
+  .welcome .input { display: flex; gap: 8px; margin-top: 18px; width: 100%; max-width: 560px; }
+  .welcome .input input { flex: 1; }
+  .hint { font-size: 12px; color: var(--faint); margin-top: 12px; }
+  .hint b { color: var(--muted); font-weight: 600; }
+
+  /* composer */
+  .composer-wrap { border-top: 1px solid var(--border); background: rgba(11,13,16,.9); padding: 14px 26px 18px; }
+  .composer { max-width: 880px; margin: 0 auto; }
+  .composer .field { display: flex; align-items: flex-end; gap: 10px; background: var(--bg3);
+    border: 1px solid var(--border2); border-radius: 13px; padding: 8px 8px 8px 16px; transition: border-color .2s; }
+  .composer .field:focus-within { border-color: var(--accent); }
+  .composer textarea { flex: 1; background: none; border: none; outline: none; resize: none; color: var(--text);
+    font-family: inherit; font-size: 14px; padding: 8px 0; max-height: 160px; line-height: 1.5; }
+  .composer textarea::placeholder { color: var(--faint); }
+  .send { background: var(--accent); border: none; color: #06251f; width: 36px; height: 36px; border-radius: 10px;
+    cursor: pointer; display: grid; place-items: center; transition: all .15s; flex-shrink: 0; }
+  .send:hover { filter: brightness(1.1); }
+  .send:disabled { opacity: .4; cursor: not-allowed; }
+  .composer .foot { display: flex; justify-content: space-between; padding: 8px 4px 0; font-size: 11.5px; color: var(--faint); }
+  .typing { display: inline-flex; align-items: center; gap: 4px; }
+  .typing i { width: 5px; height: 5px; border-radius: 50%; background: var(--accent); animation: bounce 1s infinite; }
+  .typing i:nth-child(2) { animation-delay: .15s; }
+  .typing i:nth-child(3) { animation-delay: .3s; }
+  @keyframes bounce { 50% { transform: translateY(-3px); opacity: .4; } }
+
+  /* modal */
+  .overlay { position: fixed; inset: 0; background: rgba(5,7,9,.7); backdrop-filter: blur(3px);
+    display: none; align-items: center; justify-content: center; z-index: 50; }
+  .overlay.show { display: flex; }
+  .modal { background: var(--bg2); border: 1px solid var(--border2); border-radius: 14px; width: 90%; max-width: 560px;
+    max-height: 70vh; overflow-y: auto; padding: 20px; }
+  .modal h3 { font-size: 15px; margin-bottom: 14px; }
+  .modal .rep { display: flex; align-items: center; gap: 12px; padding: 11px 12px; border: 1px solid var(--border);
+    border-radius: 9px; margin-bottom: 8px; background: var(--bg3); }
+  .modal .rep a { color: var(--blue); font-family: var(--mono); font-size: 12px; text-decoration: none; word-break: break-all; }
+  .modal .rep .sz { margin-left: auto; color: var(--faint); font-size: 11px; flex-shrink: 0; }
+  .modal .rep:hover { border-color: var(--accent); }
+  .modal-close { float: right; background: none; border: none; color: var(--muted); font-size: 18px; cursor: pointer; }
+  .modal-close:hover { color: var(--text); }
+
+  .fade-in { animation: fadeIn .25s ease; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  .hide { display: none !important; }
+
+  /* session filter */
+  .sess-filter { padding: 0 14px 10px; }
+  .sess-filter input { width: 100%; background: var(--bg3); border: 1px solid var(--border2); color: var(--text);
+    border-radius: 8px; padding: 7px 10px; font-size: 12px; outline: none; font-family: var(--mono); }
+  .sess-filter input:focus { border-color: var(--accent); }
+  .sess .sevline { font-size: 10.5px; color: var(--faint); font-family: var(--mono); }
+  .sess .sevline b { font-weight: 700; }
+  .sess .sevline .c { color: var(--crit); } .sess .sevline .h { color: var(--high); }
+  .sess .sevline .m { color: var(--medium); } .sess .sevline .l { color: var(--low); }
+
+  /* risk gauge */
+  .metric.gauge-cell { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+  .gauge { --p: 0; width: 84px; height: 84px; border-radius: 50%;
+    background: conic-gradient(var(--accent) calc(var(--p)*1%), var(--bg4) 0);
+    display: grid; place-items: center; position: relative; transition: background .4s; }
+  .gauge::before { content: ""; position: absolute; inset: 9px; border-radius: 50%; background: var(--bg3); }
+  .gauge .gv { position: relative; font-family: var(--mono); font-size: 19px; font-weight: 800; line-height: 1; }
+  .gauge .gv small { font-size: 9.5px; color: var(--faint); display: block; margin-top: 3px; font-weight: 600; }
+  .metric.gauge-cell .label { margin-bottom: 8px; }
+
+  /* small buttons + explain */
+  .btn.small { padding: 5px 10px; font-size: 11.5px; border-radius: 6px; }
+  .finding-body .explain { margin-top: 10px; display: inline-flex; align-items: center; gap: 6px; }
+  .explain-busy { color: var(--faint); font-size: 12px; }
+
+  /* report format actions */
+  .report-actions { display: flex; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+  .report-actions .dl-btn { padding: 8px 13px; font-size: 12px; border-radius: 8px; }
+  .report-actions .dl-btn.ghost { background: transparent; color: var(--accent); border: 1px solid rgba(45,212,191,.4); }
+  .report-actions .dl-btn.ghost:hover { background: var(--accent-soft); filter: none; }
+  .report-actions .dl-btn:disabled { opacity: .5; cursor: wait; }
+
+  /* welcome lookup hint */
+  .lookup-hint { display: flex; align-items: center; gap: 11px; margin-top: 14px; width: 100%; max-width: 560px;
+    padding: 10px 14px; border-radius: 10px; font-size: 12.5px; background: var(--bg3);
+    border: 1px solid var(--border2); cursor: pointer; text-align: left; transition: border-color .15s; }
+  .lookup-hint:hover { border-color: var(--accent); }
+  .lookup-hint .ic { width: 27px; height: 27px; border-radius: 8px; display: grid; place-items: center;
+    background: var(--accent-soft); color: var(--accent); flex-shrink: 0; }
+  .lookup-hint.danger { border-color: rgba(248,113,113,.4); background: var(--crit-bg); }
+  .lookup-hint.danger .ic { background: var(--crit-bg); color: var(--crit); }
+  .lookup-hint .t { min-width: 0; }
+  .lookup-hint .t .a { font-weight: 650; color: var(--text); }
+  .lookup-hint .t .b { font-size: 11.5px; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .lookup-hint .go { margin-left: auto; color: var(--accent); font-weight: 700; flex-shrink: 0; }
+
+  /* topbar copy */
+  .copy-btn { cursor: pointer; color: var(--muted); background: none; border: none; padding: 4px; display: grid; place-items: center; }
+  .copy-btn:hover { color: var(--accent); }
+
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- ============ SIDEBAR ============ -->
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="mark">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#06251f" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l8 3.2v5.6c0 5.2-3.4 9.4-8 10.2-4.6-.8-8-5-8-10.2V5.2z"/><path d="M8.5 12l2.3 2.3 4.7-4.7"/></svg>
+      </div>
+      <div>
+        <div class="name">AEGIS</div>
+        <div class="sub">Security Agent</div>
+      </div>
+    </div>
+    <button class="new-btn" id="newBtn">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+      New scan
+    </button>
+    <div class="hist-label">Sessions</div>
+    <div class="sess-filter"><input id="sessFilter" type="text" placeholder="Filter targets…" spellcheck="false" /></div>
+    <div class="sessions" id="sessions"><div class="sess" style="justify-content:center;color:var(--faint);font-size:12px;">No sessions yet</div></div>
+    <div class="sidebar-foot">
+      <div class="foot-row">
+        <div class="kv">
+          <span class="k">Model</span>
+          <span class="v" id="modelInfo">loading…</span>
+        </div>
+      </div>
+      <div class="foot-row" style="margin-top:10px;">
+        <label class="switch"><input type="checkbox" id="auto" /><span class="slider"></span></label>
+        <span>Auto-approve gates</span>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ============ MAIN ============ -->
+  <div class="main">
+    <div class="topbar">
+      <span class="target-chip" id="targetChip">No target</span>
+      <button class="copy-btn" id="copyBtn" title="Copy target URL">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>
+      </button>
+      <div class="status">
+        <div class="pill" id="statusPill">Idle</div>
+        <button class="icon-btn" id="reportsBtn" title="Download reports">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8M10 9H8"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="messages" id="messages">
+      <div class="messages-inner" id="msgs">
+        <div class="welcome" id="welcome">
+          <div class="mark"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#06251f" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l8 3.2v5.6c0 5.2-3.4 9.4-8 10.2-4.6-.8-8-5-8-10.2V5.2z"/><path d="M8.5 12l2.3 2.3 4.7-4.7"/></svg></div>
+          <h1>AI security audit, done properly.</h1>
+          <p>AEGIS runs a complete assessment on a website you own: live fingerprinting, multi-engine vulnerability scanning, an LLM-built attack path with demonstrations, risk quantified in dollars, and a professional audit report.</p>
+          <div class="input">
+            <input id="targetInput" type="text" placeholder="Paste the URL you want audited" spellcheck="false" />
+            <button class="btn primary" id="welcomeScan">Run scan</button>
+          </div>
+          <div class="hint"><b>Authorized targets only.</b> Passive and active probing is performed locally by AEGIS against the URL you provide.</div>
+          <div id="lookupHint" class="lookup-hint hide"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="composer-wrap">
+      <div class="composer">
+        <div class="field">
+          <textarea id="composer" rows="1" placeholder="Ask AEGIS about the scan…" disabled></textarea>
+          <button class="send" id="sendBtn" disabled>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M3.4 20.6l18.4-8.2c.5-.2.5-.8 0-1L3.4 3.2c-.4-.2-.9 0-.9.5l1 7.2c0 .2.2.4.4.4l11 .7-11 .8c-.2 0-.4.2-.4.4l-1 7.1c0 .6.5.8.9.5z"/></svg>
+          </button>
+        </div>
+        <div class="foot">
+          <span>AEGIS runs locally &middot; Ollama <span id="ollamaState">…</span></span>
+          <span class="typing hide" id="typing"><i></i><i></i><i></i></span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- reports modal -->
+<div class="overlay" id="overlay">
+  <div class="modal">
+    <button class="modal-close" id="modalClose">&times;</button>
+    <h3>Audit reports</h3>
+    <div id="reportList"><div style="color:var(--faint);font-size:13px;">No reports yet.</div></div>
+  </div>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const msgs = $("msgs");
+const state = { sid: null, since: 0, polling: false, gen: 0, findings: [], running: false, promptOpen: false,
+  rendered: { findings: false, attack: false, risk: false, report: false } };
+
+/* ---------- SSE transport (CR1) ---------- */
+let healthFeatures = null;   // from /api/health (features.sse)
+let es = null;               // active EventSource, or null
+
+/* ---------- small utilities ---------- */
+function escapeHtml(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
+function fmtTime() { return new Date().toLocaleTimeString("en-GB", { hour12: false }); }
+function relTime(ts) {
+  if (!ts) return "";
+  const s = Math.max(0, (Date.now() - ts * 1000) / 1000);
+  if (s < 60) return "just now";
+  if (s < 3600) return Math.floor(s / 60) + "m ago";
+  if (s < 86400) return Math.floor(s / 3600) + "h ago";
+  return Math.floor(s / 86400) + "d ago";
+}
+function sevLine(sev) {
+  const c = (k, cls) => (sev[k] ? `<b class="${cls}">${sev[k]}</b>` + k[0] + " " : "");
+  const s = c("critical", "c") + c("high", "h") + c("medium", "m") + c("low", "l");
+  return `<span class="sevline">${s || ""}</span>`;
+}
+
+/* ---------- message builders ---------- */
+function addMsg(role) {
+  const el = document.createElement("div");
+  el.className = "msg " + (role === "user" ? "msg-user" : "msg-assistant") + " fade-in";
+  el.dataset.role = role;
+  msgs.appendChild(el);
+  return el;
+}
+function addUserMessage(text) {
+  const m = addMsg("user");
+  m.innerHTML = `<div class="bubble"><div class="murl"></div></div>`;
+  m.querySelector(".murl").textContent = text;
+  scrollBottom();
+  return m;
+}
+function addStage(title) {
+  const m = addMsg("assistant");
+  m.innerHTML = `<div class="stage"><span class="tag"></span><span class="line"></span></div>
+    <div class="stage-title"></div><div class="content"></div>`;
+  m.querySelector(".tag").textContent = title;
+  m.querySelector(".stage-title").textContent = "";
+  return m;
+}
+function addGenericMessage() {
+  const m = addMsg("assistant");
+  m.innerHTML = `<div class="content"></div>`;
+  return m;
+}
+function addLine(kind, text) {
+  let m = msgs.querySelector(".msg-assistant:last-of-type");
+  if (!m) { m = addGenericMessage(); }
+  let content = m.querySelector(".content");
+  if (!content) { content = document.createElement("div"); content.className = "content"; m.appendChild(content); }
+  const line = document.createElement("div");
+  line.className = "line " + (kind === "info" ? "" : kind);
+  const display = text.length > 260 ? text.slice(0, 260) + " …" : text;
+  line.textContent = (kind === "info" ? "" : kind === "ok" ? "✓ " : kind === "warn" ? "⚠ " : kind === "promo" ? "▲ " : "") + display;
+  content.appendChild(line);
+  scrollBottom();
+  return line;
+}
+function addNotice(kind, text) {
+  const m = addMsg("assistant");
+  m.innerHTML = `<div class="notice ${kind}"></div>`;
+  m.querySelector(".notice").textContent = text;
+  scrollBottom();
+  return m;
+}
+function addMarkdown(markdown) {
+  const m = addGenericMessage();
+  const div = document.createElement("div");
+  div.className = "md";
+  div.innerHTML = renderMarkdown(markdown || "");
+  m.appendChild(div);
+  scrollBottom();
+  return m;
+}
+
+/* ---------- markdown (lightweight) ---------- */
+function renderMarkdown(md) {
+  if (!md) return "";
+  const lines = escapeHtml(md).split("\n");
+  let html = "", list = null;
+  const closeList = () => { if (list) { html += "</" + list + ">"; list = null; } };
+  for (let raw of lines) {
+    let line = raw.trim();
+    if (!line) { closeList(); continue; }
+    const h = line.match(/^(#{1,3})\s+(.*)/);
+    if (h) { closeList(); html += `<h${h[1].length}>${inline(h[2])}</h${h[1].length}>`; continue; }
+    const ul = line.match(/^[-*]\s+(.*)/);
+    if (ul) { if (list !== "ul") { closeList(); html += "<ul>"; list = "ul"; } html += `<li>${inline(ul[1])}</li>`; continue; }
+    const ol = line.match(/^\d+[.)]\s+(.*)/);
+    if (ol) { if (list !== "ol") { closeList(); html += "<ol>"; list = "ol"; } html += `<li>${inline(ol[1])}</li>`; continue; }
+    const bq = line.match(/^&gt;\s?(.*)/);
+    if (bq) { closeList(); html += `<blockquote>${inline(bq[1])}</blockquote>`; continue; }
+    if (line.startsWith("```")) { closeList(); html += "<pre><code>" + line.slice(3) + "</code></pre>"; continue; }
+    closeList();
+    html += `<p>${inline(line)}</p>`;
+  }
+  closeList();
+  return html;
+}
+function inline(s) {
+  return s
+    .replace(/`([^`]+)`/g, "<code>$1</code>")
+    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+    .replace(/\*([^*]+)\*/g, "<em>$1</em>")
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^)]+)\)/g, '<a href="$2" target="_blank" style="color:var(--blue);">$1</a>');
+}
+
+/* ---------- findings rendering ---------- */
+function renderFindings(findings) {
+  const m = addMsg("assistant");
+  const sev = { critical: 0, high: 0, medium: 0, low: 0, info: 0 };
+  findings.forEach((f) => { sev[f.severity] = (sev[f.severity] || 0) + 1; });
+  let html = `<div class="findings-wrap"><div class="sev-summary">`;
+  for (const k of ["critical", "high", "medium", "low", "info"]) {
+    if (sev[k] > 0) html += `<div class="sev ${k}"><span class="n">${sev[k]}</span><span class="l">${k}</span></div>`;
+  }
+  html += `</div>`;
+  findings.forEach((f, idx) => {
+    const cls = "b-" + (["critical", "high", "medium", "low"].includes(f.severity) ? f.severity : "info");
+    const dot = `var(--${["critical","high","medium","low","info"].includes(f.severity) ? f.severity : "faint"})`;
+    html += `<div class="finding">
+      <div class="finding-head"><span class="dot" style="background:${dot}"></span><span class="name">${escapeHtml(f.name)}</span>
+        <span class="badge ${cls}">${escapeHtml(f.severity)}</span></div>
+      <div class="finding-body"><div class="at">${escapeHtml(f.matched_at || "")}</div>
+        <div class="desc">${escapeHtml(f.info || "")}</div>
+        ${f.evidence ? `<div class="evidence">${escapeHtml(f.evidence)}</div>` : ""}
+        <div class="tags">${(f.tags || []).slice(0, 10).map((t) => `<span class="tag">${escapeHtml(t)}</span>`).join("")}</div>
+        <div class="src"><span class="src-badge">${escapeHtml(f.source || "AEGIS")}</span>
+          <button class="btn small explain" data-i="${idx}">Explain</button></div>
+      </div></div>`;
+  });
+  html += `</div>`;
+  m.innerHTML = html;
+  m.querySelectorAll(".explain").forEach((b) => b.onclick = () => explainFinding(Number(b.dataset.i)));
+  scrollBottom();
+}
+
+async function explainFinding(i) {
+  const f = state.findings[i];
+  if (!f || !state.sid) return;
+  const msg = `Explain this finding like a doctor. Give me the plain-English version, what an attacker does with it, the real impact, and how to fix it. Finding: [${f.severity}] ${f.name} at ${f.matched_at || ""}. Detail: ${(f.info || "").slice(0, 400)}`;
+  const m = addMsg("assistant");
+  m.innerHTML = `<div class="notice"><span style="color:var(--faint);">Explaining <b style="color:var(--text);">${escapeHtml(f.name)}</b>…</span></div>`;
+  scrollBottom();
+  try {
+    const res = await fetch(`/api/sessions/${state.sid}/chat`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message: msg }),
+    });
+    const data = await res.json();
+    m.remove();
+    addMarkdown(data.reply || "(no response)");
+  } catch (e) {
+    m.innerHTML = `<div class="notice error">Explain failed: ${escapeHtml(e.message)}</div>`;
+    scrollBottom();
+  }
+}
+
+function renderMetrics(risk, narrativeData) {
+  const m = addMsg("assistant");
+  const pct = risk.probability || 0;
+  const loss = Number(risk.expected_loss || 0);
+  const score = Number(risk.score || 0);
+  const sb = risk.severity_breakdown || {};
+  const chips = ["critical", "high", "medium", "low", "info"]
+    .filter((k) => (sb[k] || 0) > 0)
+    .map((k) => `<span class="sev-chip ${k}">${sb[k]} ${k}</span>`).join("");
+  const gcol = score >= 70 ? "#f87171" : score >= 40 ? "#fb923c" : "#2dd4bf";
+  m.innerHTML = `<div class="metrics">
+      <div class="metric gauge-cell"><div class="label">Risk score</div>
+        <div class="gauge" style="--p:${Math.min(100, score)};background:conic-gradient(${gcol} calc(${Math.min(100, score)}*1%), var(--bg4) 0);">
+          <div class="gv">${score}<small>/100</small></div></div>
+      </div>
+      <div class="metric"><div class="label">Breach probability (12 mo)</div><div class="value ${pct >= 30 ? "danger" : ""}">${pct}%</div></div>
+      <div class="metric"><div class="label">Expected financial loss</div><div class="value accent">$${loss.toLocaleString()}</div>
+        <div class="sub">based on a ${Number(risk.base || 0).toLocaleString()} business value</div></div>
+      <div class="metric"><div class="label">Findings</div><div class="value">${state.findings.length}</div>${chips ? `<div class="sev-chips">${chips}</div>` : ""}</div>
+    </div>`;
+  const narr = (narrativeData && narrativeData.narrative) || risk.narrative || "";
+  if (narr) { const d = document.createElement("div"); d.className = "md"; d.style.marginTop = "10px"; d.innerHTML = renderMarkdown(narr); m.appendChild(d); }
+  scrollBottom();
+}
+
+function renderChain(attack) {
+  const m = addMsg("assistant");
+  const wrap = document.createElement("div");
+  wrap.className = "chain";
+  if (attack.narrative) {
+    const intro = document.createElement("div");
+    intro.className = "md chain-intro";
+    intro.innerHTML = renderMarkdown(attack.narrative);
+    wrap.appendChild(intro);
+  }
+  const steps = attack.steps || [];
+  if (!steps.length) { wrap.appendChild(intro || (() => { const d = document.createElement("div"); d.className = "md"; d.textContent = attack.summary || ""; return d; })()); m.appendChild(wrap); scrollBottom(); return; }
+  steps.forEach((s, i) => {
+    const st = document.createElement("div");
+    st.className = "step";
+    st.innerHTML = `<div class="step-head"><span class="step-n">${i + 1}</span><span class="step-title">${escapeHtml(s.title || "Step")}</span><span class="step-arrow">${i < steps.length - 1 ? "next ↓" : "impact"}</span></div>
+      <div class="step-body">
+        <div class="step-row"><span class="k">Action</span><span class="v">${escapeHtml(s.action || "")}</span></div>
+        ${s.tool ? `<div class="step-row"><span class="k">Tool</span><span class="v">${escapeHtml(s.tool)}</span></div>` : ""}
+        ${s.example ? `<div class="step-row"><span class="k">Example</span><pre class="example">${escapeHtml(s.example)}</pre></div>` : ""}
+        ${s.why ? `<div class="step-row"><span class="k">Why it works</span><span class="v">${escapeHtml(s.why)}</span></div>` : ""}
+        ${s.impact ? `<div class="step-row"><span class="k">Impact</span><span class="v">${escapeHtml(s.impact)}</span></div>` : ""}
+        ${s.fix ? `<div class="step-row"><span class="k">Fix</span><span class="v fix">${escapeHtml(s.fix)}</span></div>` : ""}
+      </div>`;
+    wrap.appendChild(st);
+  });
+  if ((attack.fix_order || []).length) {
+    const fo = document.createElement("div");
+    fo.className = "md";
+    fo.innerHTML = "<h3>Fix order</h3><ol>" + attack.fix_order.map((f) => `<li>${escapeHtml(f)}</li>`).join("") + "</ol>";
+    wrap.appendChild(fo);
+  }
+  m.appendChild(wrap);
+  scrollBottom();
+}
+
+function renderReport(rep) {
+  const m = addMsg("assistant");
+  const name = rep.path.split(/[\\/]/).pop();
+  const cur = (rep.fmt || "pdf").toLowerCase();
+  const fmts = ["pdf", "docx", "excel"];
+  const btns = fmts.map((f) =>
+    `<a class="dl-btn ${f === cur ? "" : "ghost"}" href="/api/reports/${encodeURIComponent(name)}" data-fmt="${f}" ${f !== cur ? `data-sid="${state.sid}"` : ""} download>${f.toUpperCase()}${f === cur ? " ✓" : ""}</a>`
+  ).join("");
+  m.innerHTML = `<div class="report-card">
+      <div class="ic"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6M16 13H8M16 17H8M10 9H8"/></svg></div>
+      <div class="meta"><div class="t">Audit report ready</div><div class="s">${escapeHtml(name)}</div>
+        <div class="report-actions">${btns}</div></div>
+    </div>`;
+  m.querySelectorAll("a.dl-btn").forEach((a) => {
+    if (!a.dataset.sid) return;
+    a.removeAttribute("download");
+    a.onclick = async (e) => {
+      e.preventDefault();
+      const fmt = a.dataset.fmt;
+      a.disabled = true; a.textContent = "Building " + fmt.toUpperCase() + "…";
+      try {
+        const res = await fetch(`/api/sessions/${a.dataset.sid}/report?fmt=${fmt}`, { method: "POST" });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "HTTP " + res.status);
+        window.location.href = "/api/reports/" + encodeURIComponent(data.name);
+      } catch (err) {
+        a.textContent = "Failed"; a.disabled = false;
+        addNotice("error", "Could not generate " + fmt.toUpperCase() + " report: " + err.message);
+      }
+    };
+  });
+  scrollBottom();
+}
+
+/* ---------- prompt ---------- */
+function showPrompt(text, def) {
+  if ($("auto").checked) { autopilot(text, def); return; }
+  state.promptOpen = true;
+  const m = addMsg("assistant");
+  const box = document.createElement("div");
+  box.className = "prompt-box";
+  const controls = document.createElement("div");
+  controls.className = "controls";
+  const resolve = (val) => {
+    state.promptOpen = false;
+    m.remove();
+    postAnswer(val);
+    scrollBottom();
+  };
+  const isConfirm = def === "y" || def === "n";
+  let inputEl = null;
+  if (/which finding/i.test(text)) {
+    const sel = document.createElement("select");
+    const opts = [{ label: "Skip explanation", value: "skip" }];
+    state.findings.forEach((f, i) => opts.push({ label: `[${f.severity}] ${f.name}`, value: String(i + 1) }));
+    opts.forEach((o) => { const e = document.createElement("option"); e.value = o.value; e.textContent = o.label; sel.appendChild(e); });
+    const btn = document.createElement("button"); btn.className = "btn primary"; btn.textContent = "Explain";
+    btn.onclick = () => resolve(sel.value);
+    controls.append(sel, btn);
+  } else if (isConfirm) {
+    const yes = document.createElement("button");
+    yes.className = "btn primary"; yes.textContent = def === "y" ? "Proceed" : "Yes";
+    yes.onclick = () => resolve("y");
+    const no = document.createElement("button");
+    no.className = "btn"; no.textContent = def === "y" ? "Skip" : "No";
+    no.onclick = () => resolve("n");
+    controls.append(yes, no);
+  } else {
+    inputEl = document.createElement("input");
+    inputEl.type = "text"; inputEl.value = def || ""; inputEl.placeholder = def || "Type an answer…";
+    const btn = document.createElement("button"); btn.className = "btn primary"; btn.textContent = "Send";
+    btn.onclick = () => resolve(inputEl.value || def || "");
+    inputEl.onkeydown = (e) => { if (e.key === "Enter") btn.click(); };
+    controls.append(inputEl, btn);
+  }
+  const q = document.createElement("div");
+  q.className = "q";
+  q.textContent = text;
+  box.appendChild(q);
+  box.appendChild(controls);
+  m.appendChild(box);
+  scrollBottom();
+  if (inputEl) setTimeout(() => inputEl.focus(), 50);
+}
+function autopilot(text, def) {
+  const answer = def === "y" || def === "n" ? def : (def || "skip");
+  state.promptOpen = false;
+  addLine("info", "auto-approve · " + text + " → " + answer);
+  postAnswer(answer);
+}
+async function postAnswer(answer) {
+  if (!state.sid) return;
+  try {
+    await fetch(`/api/sessions/${state.sid}/answer`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ answer: String(answer) }),
+    });
+  } catch (e) { /* ignore */ }
+}
+
+/* ---------- event -> UI ---------- */
+function handleEvent(ev, data) {
+  const k = ev.kind;
+  if (k === "prompt") {
+    if (ev.answered) return;              // resolved gates are one-time; never re-show
+    showPrompt(ev.text, ev.default);
+    return;
+  }
+  if (k === "done") { addLine("ok", "Scan complete — session finished."); return; }
+  if (k === "error") { addNotice("error", ev.text); return; }
+  if (k === "banner") return;
+  if (k === "header") { addStage(ev.text); return; }
+  if (k === "info") { addLine("info", ev.text); return; }
+  if (k === "ok") { addLine("ok", ev.text); return; }
+  if (k === "warn") { addLine("warn", ev.text); return; }
+  if (k === "fail") { addLine("error", ev.text); return; }
+  if (k === "promo") { addLine("promo", ev.text); return; }
+  if (k === "data:findings") {
+    if (!state.rendered.findings && data && data.findings && data.findings.length) {
+      state.findings = data.findings;
+      state.rendered.findings = true;
+      renderFindings(data.findings);
+    } else if (!state.rendered.findings && data && data.findings) {
+      state.findings = data.findings;
+      state.rendered.findings = true;    // empty findings: mark rendered, show nothing extra
+    }
+    return;
+  }
+  if (k === "data:attack") {
+    if (!state.rendered.attack && data && data.attack) {
+      state.rendered.attack = true;
+      renderChain(data.attack);
+    }
+    return;
+  }
+  if (k === "data:risk") {
+    if (!state.rendered.risk && data && data.risk) {
+      state.rendered.risk = true;
+      renderMetrics(data.risk, data.narrative);
+    }
+    return;
+  }
+  if (k === "data:report") {
+    if (!state.rendered.report && data && data.report) {
+      state.rendered.report = true;
+      renderReport(data.report);
+    }
+    return;
+  }
+  if (k.startsWith("data:")) return;
+  addLine("info", ev.text);
+}
+
+/* ---------- polling ---------- */
+let timerId = null, pollFails = 0;
+function startTimer() {
+  state.startedAt = Date.now();
+  if (timerId) clearInterval(timerId);
+  timerId = setInterval(() => {
+    if (!state.running) return;
+    const s = Math.floor((Date.now() - state.startedAt) / 1000);
+    const mm = String(Math.floor(s / 60)).padStart(2, "0");
+    const ss = String(s % 60).padStart(2, "0");
+    $("statusPill").textContent = `Scanning · ${mm}:${ss}`;
+  }, 1000);
+}
+function stopTimer() { if (timerId) clearInterval(timerId); timerId = null; }
+
+async function poll() {
+  if (!state.sid || !state.polling) return;
+  const gen = state.gen;
+  try {
+    const res = await fetch(`/api/sessions/${state.sid}/events?since=${state.since}`);
+    if (res.status === 404) { throw new Error("session-gone"); }
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const snap = await res.json();
+    if (gen !== state.gen) return;        // switched away mid-flight
+    pollFails = 0;
+    state.since = snap.next;
+    for (const ev of snap.events) handleEvent(ev, snap.data);
+    if (snap.state === "done" || snap.state === "error") {
+      state.polling = false; state.running = false;
+      setStatus(snap.state);
+      hideTyping();
+      loadSessions(); loadReportsIntoModal();
+      return;
+    }
+  } catch (e) {
+    if (gen !== state.gen) return;
+    if (e.message === "session-gone") {
+      state.polling = false; state.running = false;
+      setStatus("error"); hideTyping();
+      addNotice("error", "This session is no longer available on the server.");
+      return;
+    }
+    pollFails += 1;
+    if (pollFails > 20) {
+      state.polling = false; state.running = false;
+      setStatus("error"); hideTyping();
+      addNotice("error", "Lost connection to the AEGIS backend while scanning.");
+      return;
+    }
+  }
+  setTimeout(poll, 650);
+}
+
+/* ---------- SSE transport (CR1) ---------- */
+function useStream() {
+  if (!healthFeatures) return false;
+  const q = new URLSearchParams(location.search);
+  if (q.get("sse") === "0") return false;
+  if (q.get("sse") === "1") return !!window.EventSource;
+  return !!(healthFeatures.sse && window.EventSource);
+}
+function startTransport() {
+  if (state.polling && useStream()) stream(); else poll();
+}
+function stopStream() { if (es) { es.close(); es = null; } }
+function beaconFallback() {
+  if (state.sid) fetch("/api/metrics/client", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ session_id: state.sid, fallback: 1 }),
+  }).catch(() => {});
+}
+function translate(env, snapData) {
+  const p = env.payload;
+  const ev = { kind: p.kind, text: p.text, ts: p.ts };
+  if (p.kind === "prompt") {
+    ev.default = p.default;
+    ev.answered = p.answered ? p.answer : false;
+  } else if (p.kind && p.kind.indexOf("data:") === 0) {
+    const dk = p.kind.slice(5);
+    if (p.data !== undefined) snapData[dk] = p.data;
+  }
+  return ev;
+}
+function streamTerminal(stateName) {
+  stopStream();
+  state.polling = false; state.running = false;
+  setStatus(stateName);
+  hideTyping();
+  loadSessions(); loadReportsIntoModal();
+}
+function stream() {
+  if (!state.sid || !state.running || !state.polling) return;
+  const gen = state.gen;
+  if (!state.snapData) state.snapData = {};
+  stopStream();
+  const url = `/api/sessions/${state.sid}/events/stream?since=${state.since}`;
+  es = new EventSource(url);
+  es.addEventListener("aegis.events.v1", (e) => {
+    if (gen !== state.gen) return;
+    let env;
+    try { env = JSON.parse(e.data); } catch (err) { return; }
+    if (env.protocol !== "aegis.events.v1") return;
+    if (env.sequence < state.since) return;    // redelivery; dedupe by sequence
+    state.since = env.sequence + 1;
+    handleEvent(translate(env, state.snapData), state.snapData);
+  });
+  es.addEventListener("stream.done", () => streamTerminal("done"));
+  es.addEventListener("stream.failed", () => streamTerminal("error"));
+  es.onerror = () => {
+    if (gen !== state.gen || !state.polling) return;
+    stopStream();
+    beaconFallback();
+    poll();    // automatic fallback; poll re-syncs from state.since
+  };
+}
+
+/* ---------- status / typing ---------- */
+function setStatus(s) {
+  const p = $("statusPill");
+  p.className = "pill " + s;
+  if (s === "running") { p.textContent = "Scanning · 0:00"; startTimer(); }
+  else { stopTimer(); p.textContent = s === "done" ? "Complete" : s === "error" ? "Error" : "Idle"; }
+}
+function showTyping() { $("typing").classList.remove("hide"); }
+function hideTyping() { $("typing").classList.add("hide"); }
+function scrollBottom() { const m = $("messages"); m.scrollTop = m.scrollHeight; }
+
+/* ---------- chat ---------- */
+async function sendChat() {
+  const ta = $("composer");
+  const q = ta.value.trim();
+  if (!q || !state.sid) return;
+  ta.value = ""; resizeComposer();
+  addUserMessage(q);
+  showTyping();
+  scrollBottom();
+  try {
+    const res = await fetch(`/api/sessions/${state.sid}/chat`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message: q }),
+    });
+    const data = await res.json();
+    addMarkdown(data.reply || "(no response)");
+  } catch (e) {
+    addNotice("error", "Chat failed: " + e.message);
+  }
+  hideTyping();
+}
+
+/* ---------- session start ---------- */
+async function startScan(target) {
+  target = (target || "").trim();
+  if (!target) return;
+  state.gen += 1; state.polling = false; stopStream();
+  state.sid = null; state.since = 0; state.findings = []; state.promptOpen = false;
+  state.snapData = {};
+  state.rendered = { findings: false, attack: false, risk: false, report: false };
+  $("welcome").classList.add("hide");
+  msgs.innerHTML = "";
+  $("targetChip").textContent = target;
+  addUserMessage("Run a full security audit on " + target);
+  setStatus("running"); state.running = true; state.polling = true;
+  showTyping();
+  try {
+    const res = await fetch("/api/sessions", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ target }),
+    });
+    const data = await res.json();
+    if (!res.ok) { setStatus("error"); hideTyping(); setComposerEnabled(false); addNotice("error", data.detail || "Scan failed to start"); return; }
+    state.sid = data.sid;
+    setComposerEnabled(true);
+    loadSessions();
+    startTransport();
+  } catch (e) {
+    setStatus("error"); hideTyping();
+    addNotice("error", "Cannot reach AEGIS backend: " + e.message);
+  }
+}
+/* ---------- sidebar sessions ---------- */
+let sessionsCache = [];
+async function loadSessions() {
+  try {
+    const res = await fetch("/api/sessions");
+    const list = await res.json();
+    sessionsCache = list;
+    renderSessions();
+  } catch (e) { /* ignore */ }
+}
+function renderSessions() {
+  const box = $("sessions");
+  const q = ($("sessFilter").value || "").trim().toLowerCase();
+  const list = q ? sessionsCache.filter((s) => s.target.toLowerCase().includes(q)) : sessionsCache;
+  box.innerHTML = "";
+  if (!list.length) { box.innerHTML = '<div class="sess" style="justify-content:center;color:var(--faint);font-size:12px;">' + (q ? "No matching sessions" : "No sessions yet") + '</div>'; return; }
+  list.forEach((s) => {
+    const el = document.createElement("div");
+    el.className = "sess" + (s.sid === state.sid ? " active" : "");
+    el.innerHTML = `<span class="dot ${s.state}"></span><div class="t"><div class="url"></div><div class="meta"></div><div class="sev"></div></div>
+      <span class="count"></span>`;
+    el.querySelector(".url").textContent = s.target.replace(/^https?:\/\//, "");
+    el.querySelector(".meta").textContent = (s.state === "running" ? "scanning…" : s.state === "done" ? "complete" : s.state) + " · " + relTime(s.ts);
+    el.querySelector(".sev").innerHTML = sevLine(s.severity || {});
+    el.querySelector(".count").textContent = s.findings ? s.findings + " found" : "";
+    el.onclick = () => { if (s.sid !== state.sid) switchSession(s.sid); };
+    box.appendChild(el);
+  });
+}
+async function switchSession(sid) {
+  state.gen += 1; state.polling = false; state.promptOpen = false; stopStream();
+  try {
+    const res = await fetch(`/api/sessions/${sid}/events?since=0`);
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const snap = await res.json();
+    state.sid = sid; state.since = snap.next;
+    state.findings = (snap.data && snap.data.findings) || [];
+    state.snapData = Object.assign({}, snap.data || {});
+    state.rendered = { findings: false, attack: false, risk: false, report: false };
+    setComposerEnabled(true);
+    const wel = $("welcome"); if (wel) wel.classList.add("hide");
+    msgs.innerHTML = "";
+    const info = await (await fetch("/api/sessions")).json();
+    const s = info.find((x) => x.sid === sid);
+    $("targetChip").textContent = s ? s.target : "";
+    addUserMessage("Resumed session — " + (s ? s.target : sid));
+    snap.events.forEach((ev) => { if (ev.kind !== "prompt" || !ev.answered) handleEvent(ev, snap.data); });
+    if (snap.data && snap.data.findings && snap.data.findings.length && !state.rendered.findings) renderFindings(snap.data.findings);
+    if (snap.data && snap.data.attack && !state.rendered.attack) renderChain(snap.data.attack);
+    if (snap.data && snap.data.risk && !state.rendered.risk) renderMetrics(snap.data.risk, snap.data.narrative);
+    if (snap.data && snap.data.report && !state.rendered.report) renderReport(snap.data.report);
+    state.rendered = { findings: true, attack: true, risk: true, report: !!(snap.data && snap.data.report) };
+    if (snap.state === "running") {
+      state.running = true; state.polling = true;
+      setStatus("running");
+      startTransport();
+    } else {
+      state.running = false;
+      setStatus(snap.state);
+    }
+    loadSessions();
+  } catch (e) {
+    state.running = false;
+    addNotice("error", "Could not open that session (" + e.message + ").");
+    setStatus("idle");
+    setComposerEnabled(false);
+    loadSessions();
+  }
+}
+
+/* ---------- reports modal ---------- */
+async function loadReportsIntoModal() {
+  try {
+    const res = await fetch("/api/reports");
+    const list = await res.json();
+    const box = $("reportList");
+    if (!list.length) { box.innerHTML = '<div style="color:var(--faint);font-size:13px;">No reports yet.</div>'; return; }
+    box.innerHTML = "";
+    list.forEach((r) => {
+      const el = document.createElement("div");
+      el.className = "rep";
+      el.innerHTML = `<a href="/api/reports/${encodeURIComponent(r.name)}" download></a><span class="sz"></span>`;
+      el.querySelector("a").textContent = r.name;
+      el.querySelector(".sz").textContent = (r.size / 1024).toFixed(1) + " KB";
+      box.appendChild(el);
+    });
+  } catch (e) { /* ignore */ }
+}
+
+/* ---------- composer helpers ---------- */
+function resizeComposer() {
+  const ta = $("composer");
+  ta.style.height = "auto";
+  ta.style.height = Math.min(ta.scrollHeight, 160) + "px";
+}
+function setComposerEnabled(on) {
+  $("composer").disabled = !on;
+  $("sendBtn").disabled = !on;
+}
+$("composer").addEventListener("input", resizeComposer);
+$("composer").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendChat(); }
+});
+$("sendBtn").onclick = sendChat;
+
+/* ---------- wiring ---------- */
+$("newBtn").onclick = () => { location.reload(); };
+$("welcomeScan").onclick = () => startScan($("targetInput").value);
+$("targetInput").addEventListener("keydown", (e) => { if (e.key === "Enter") startScan($("targetInput").value); });
+$("reportsBtn").onclick = () => { loadReportsIntoModal(); $("overlay").classList.add("show"); };
+$("modalClose").onclick = () => $("overlay").classList.remove("show");
+$("overlay").onclick = (e) => { if (e.target === $("overlay")) $("overlay").classList.remove("show"); };
+$("sessFilter").addEventListener("input", renderSessions);
+
+/* copy target */
+$("copyBtn").onclick = async () => {
+  const t = $("targetChip").textContent;
+  if (!t || t === "No target") return;
+  try { await navigator.clipboard.writeText(t); } catch (e) {
+    const ta = document.createElement("textarea"); ta.value = t; document.body.appendChild(ta);
+    ta.select(); document.execCommand("copy"); ta.remove();
+  }
+  $("copyBtn").innerHTML = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>';
+  setTimeout(() => $("copyBtn").innerHTML = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>', 1200);
+};
+
+/* auto-approve persistence */
+const auto = $("auto");
+auto.checked = localStorage.getItem("aegis.auto") === "1";
+auto.addEventListener("change", () => localStorage.setItem("aegis.auto", auto.checked ? "1" : "0"));
+
+/* welcome lookup hint (already scanned?) */
+let lookupTimer = null;
+$("targetInput").addEventListener("input", () => {
+  clearTimeout(lookupTimer);
+  const hint = $("lookupHint");
+  hint.classList.add("hide");
+  const v = ($("targetInput").value || "").trim();
+  if (!v) return;
+  lookupTimer = setTimeout(async () => {
+    try {
+      const res = await fetch("/api/lookup?url=" + encodeURIComponent(v));
+      if (!res.ok) return;
+      const d = await res.json();
+      if (!d.matched) return;
+      const sev = d.severity || {};
+      const crit = (sev.critical || 0) + (sev.high || 0);
+      const label = d.risk != null ? `risk ${d.risk}/100` : `${d.findings} findings`;
+      const danger = crit > 0;
+      hint.innerHTML = `<span class="ic">${danger ? "⚠" : "✓"}</span>
+        <span class="t"><span class="a">Already scanned &middot; ${label}${danger ? " &middot; " + crit + " critical/high" : ""}</span>
+        <span class="b">${escapeHtml(d.target)} &middot; ${relTime(d.ts)}</span></span>
+        <span class="go">Resume →</span>`;
+      hint.className = "lookup-hint" + (danger ? " danger" : "");
+      hint.onclick = () => { if (d.sid && d.sid !== state.sid) switchSession(d.sid); };
+    } catch (e) { /* ignore */ }
+  }, 350);
+});
+
+(async function init() {
+  try {
+    const h = await (await fetch("/api/health")).json();
+    healthFeatures = h.features || {};
+    $("modelInfo").textContent = h.model || h.llm || "offline";
+    $("ollamaState").textContent = h.llm === "ollama" ? "connected" : "offline";
+  } catch (e) {
+    healthFeatures = {};
+    $("modelInfo").textContent = "unavailable";
+    $("ollamaState").textContent = "offline";
+  }
+  loadSessions(); loadReportsIntoModal();
+  const params = new URLSearchParams(location.search);
+  const t = (params.get("target") || "").trim();
+  const sid = (params.get("sid") || "").trim();
+  if (t) {
+    $("targetInput").value = t;
+    $("targetInput").dispatchEvent(new Event("input"));
+    setTimeout(() => $("targetInput").focus(), 200);
+  }
+  if (sid && sid !== state.sid) {
+    setTimeout(async () => {
+      const ok = await (await fetch(`/api/sessions/${sid}/events?since=0`)).ok;
+      if (ok) switchSession(sid);
+    }, 250);
+  }
+})();
+</script>
+</body>
+</html>
