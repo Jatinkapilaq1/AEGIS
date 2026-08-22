@@ -3,21 +3,27 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AEGIS Workspace</title>
+  <title>AEGIS — AI Security Analyst</title>
   <link rel="stylesheet" href="/css/workspace.css" />
 </head>
 <body>
-  <aside class="sidebar">
+  <aside class="sidebar" id="sidebar">
     <div class="brand">
       <span class="brand-mark">A</span>
       <span class="brand-name">AEGIS</span>
-      <span class="brand-sub">workspace</span>
+      <span class="brand-sub">AI Security Analyst</span>
     </div>
-    <div class="panel-label">Assessments</div>
-    <button id="new-session" class="btn block">New assessment</button>
-    <div id="sidebar-sessions" class="sess-list"></div>
-    <div class="panel-label">Artifacts</div>
-    <div id="artifact-panel"></div>
+    <button id="new-session" class="new-btn">+ New assessment</button>
+    <div class="sess-filter">
+      <input type="text" id="sess-search" placeholder="Search assessments…" />
+    </div>
+    <div class="panel-label">History</div>
+    <div class="sessions" id="sidebar-sessions-wrap">
+      <div id="sidebar-sessions" class="sess-list"></div>
+    </div>
+    <div class="sidebar-foot" id="sidebar-foot">
+      <div id="artifact-panel"></div>
+    </div>
   </aside>
 
   <main class="main">
@@ -25,17 +31,17 @@
       <div class="topbar-left">
         <span class="topbar-mark">A</span>
         <span class="topbar-name">AEGIS</span>
-        <span class="target-chip" id="target-chip">no target bound</span>
+        <span class="target-chip empty" id="target-chip">Select a target to begin</span>
       </div>
       <div class="topbar-right">
-        <span class="conn" id="conn-dot">connecting…</span>
-        <button id="palette-btn" class="btn small" title="Command palette (Ctrl+K)">/</button>
+        <span class="conn off" id="conn-dot">connecting…</span>
+        <button id="palette-btn" class="palette-trigger" title="Command palette (Ctrl+K)">/</button>
       </div>
     </header>
 
     <nav class="view-nav" id="view-nav">
-      <button class="view-nav-btn" data-view="dashboard">Dashboard</button>
-      <button class="view-nav-btn" data-view="assessment">Current Assessment</button>
+      <button class="view-nav-btn" data-view="dashboard">Home</button>
+      <button class="view-nav-btn" data-view="assessment">Conversation</button>
       <button class="view-nav-btn" data-view="findings">Findings</button>
       <button class="view-nav-btn" data-view="remediation">Remediation</button>
       <button class="view-nav-btn" data-view="report">Report</button>
@@ -44,12 +50,15 @@
     <div class="split">
       <div id="dashboard" class="dashboard"></div>
       <section class="conversation" id="conversation-section">
+        <div id="completion-summary" class="completion-summary"></div>
         <div id="conversation-log" class="log"></div>
         <footer class="composer">
-          <textarea id="composer-input" rows="2" placeholder="Ask AEGIS or type /scan, /report…"></textarea>
+          <div class="composer-wrap">
+            <textarea id="composer-input" rows="1" placeholder="Ask AEGIS anything about this assessment…"></textarea>
+            <button id="composer-send" class="composer-send-btn" title="Send (Enter)">&#10148;</button>
+          </div>
           <div class="composer-actions">
-            <button id="composer-stop" class="btn small ghost">Stop</button>
-            <button id="composer-send" class="btn">Send</button>
+            <button id="composer-stop" class="btn small ghost hide">Stop</button>
           </div>
         </footer>
       </section>
@@ -67,31 +76,26 @@
         <div id="view-report-history"></div>
       </section>
 
-      <aside class="right">
+      <aside class="right" id="right-panel">
         <div class="panel">
           <div class="panel-label">Context</div>
           <div id="context-panel"></div>
         </div>
         <div class="panel" id="deps-panel-wrap">
-          <div class="panel-label">System</div>
           <div id="deps-panel"></div>
         </div>
         <div class="panel">
           <div class="panel-label">Assessment</div>
           <div id="run-panel"></div>
-        </div>
-        <div class="panel">
-          <div class="panel-label">Findings</div>
           <div id="assessment-panel"></div>
         </div>
-        <div class="panel">
-          <div class="panel-label">Investigation</div>
-          <div id="evidence-panel"></div>
-          <div id="graph-panel"></div>
-        </div>
-        <div class="panel">
-          <div class="panel-label">Plan</div>
-          <div id="plan-panel"></div>
+        <div class="panel" id="investigation-panel-wrap">
+          <details class="details-collapse">
+            <summary class="details-summary">Investigation</summary>
+            <div id="evidence-panel"></div>
+            <div id="graph-panel"></div>
+            <div id="plan-panel"></div>
+          </details>
         </div>
         <div class="panel" id="participants-panel-wrap">
           <div class="panel-label">Participants</div>

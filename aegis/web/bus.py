@@ -255,6 +255,8 @@ def _build(session, index, event, etype, stage):
     elif kind == "prompt":
         payload["default"] = event.get("default")
         payload["answered"] = bool(event.get("answered"))
+        if event.get("prompt_type"):
+            payload["prompt_type"] = event.get("prompt_type")
         if event.get("answered"):
             payload["answer"] = event.get("answered")
     elif kind == "intent":

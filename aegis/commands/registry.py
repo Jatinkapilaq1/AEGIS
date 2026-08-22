@@ -12,7 +12,9 @@ from aegis.capabilities import capability_of
 KEYWORD_RULES = [
     ("delegate", ["delegate to", "delegate this to", "hand off to", "hand this to",
                   "assign to"]),
-    ("scan", ["scan", "audit", "assess", "run a check", "check this site", "vulnerability scan"]),
+    ("scan", ["scan", "audit", "assess", "run a check", "check this site", "vulnerability scan",
+              "run an assessment", "start an assessment", "do an assessment",
+              "perform an assessment"]),
     ("open", ["open session", "open the session", "resume session", "show session"]),
     ("explain", ["explain", "tell me about", "what is this", "what does this", "why is this",
                  "break down", "walk me through this finding", "doctor"]),

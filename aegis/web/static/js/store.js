@@ -221,6 +221,31 @@ export class WorkspaceStore {
                       activity: [], started_at: null, last_activity_at: null, gate_open: false } });
   }
 
+  // Seed transient run/assessment state from the persisted session inventory before SSE
+  // replay begins. This ensures all panels show consistent summary data immediately:
+  //   ContextPanel  → reads sessions inventory (always correct)
+  //   LiveRunPanel  → reads run.findings (seeded here, enriched by replay)
+  //   AssessmentPanel → reads assessment.findings (empty until replay delivers objects)
+  //
+  // The SSE replay then overwrites with actual finding objects, evidence, graph, etc.
+  // After replay completes all projections converge on the same canonical data.
+  hydrateSessionSummary(session) {
+    if (!session) return;
+    // Backend timestamps (ts, finished_at) are epoch seconds; frontend uses milliseconds.
+    // Normalize to ms so elapsed calculations produce correct durations.
+    const ts = session.ts ? (session.ts < 1e12 ? session.ts * 1000 : session.ts) : null;
+    const fin = session.finished_at
+      ? (session.finished_at < 1e12 ? session.finished_at * 1000 : session.finished_at)
+      : null;
+    this.patch('run', {
+      state: session.state || 'idle',
+      findings: session.findings || 0,
+      started_at: ts,
+      last_activity_at: fin || ts,
+      gate_open: false,
+    });
+  }
+
   _runActivity(line) {
     const run = this._state.run;
     const activity = [...(run.activity || []), line];
@@ -232,6 +257,15 @@ export class WorkspaceStore {
   dispatch(env) {
     const s = this._state;
     s.conversation = [...s.conversation, env];
+
+    // ---- Terminal state lock ----
+    // Once an assessment reaches a terminal state (done/error/interrupted), NO later
+    // event may resurrect it to running. A stopped scan emits `interrupted` then a
+    // trailing legacy `done`/`stage.started` frame; a failed scan may receive late
+    // engine progress. The terminal state is authoritative — lock it in.
+    const _terminal = s.run && (s.run.state === 'done' || s.run.state === 'error'
+                                || s.run.state === 'interrupted');
+
     // Engine-progress envelopes keep the live timestamp the stall check uses. Prompt
     // frames and user frames deliberately do not - a gate awaiting an answer is
     // "waiting on the user", not stalled engine activity.
@@ -302,9 +336,6 @@ export class WorkspaceStore {
       case 'plan.completed':
       case 'plan.canceled':
       case 'plan.stale':
-        // CR4: every plan.* envelope carries the additive data["plan"] projection (bus
-        // §3.2). Fold it in so the plan panel re-renders from the same slice the REST
-        // snapshot returns; old sessions without a plan render honest-empty.
         if (p.plan) {
           this.set({ plan: {
             plan: p.plan,
@@ -315,6 +346,8 @@ export class WorkspaceStore {
         }
         break;
       case 'stage.started':
+        // Terminal lock: never resurrect a completed/failed assessment to running.
+        if (_terminal) break;
         if (!s.context.execution) {
           this.set('context.execution', { state: 'running', active_stage: null });
         }
@@ -344,6 +377,7 @@ export class WorkspaceStore {
         });
         break;
       case 'assessment.started':
+        if (_terminal) break;
         this.patch('run', {
           state: 'running',
           started_at: Date.now(),
@@ -353,9 +387,8 @@ export class WorkspaceStore {
         });
         break;
       case 'assessment.completed':
-        // A stopped scan emits `interrupted` then a trailing legacy `done` frame
-        // (driver _run appends both on the StopRequested path). Interrupted is the
-        // authoritative terminal signal - never let a trailing complete downgrade it.
+        // Interrupted is the authoritative terminal signal — never let a trailing
+        // complete downgrade it. Once terminal, stays terminal.
         if (s.run.state !== 'interrupted') this.patch('run', { state: 'done' });
         break;
       case 'assessment.failed':

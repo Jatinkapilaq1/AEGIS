@@ -19,7 +19,84 @@ import { ReportHistoryPanel } from './reportHistory.js';
 
 const state = store.getState();
 const logEl = document.getElementById('conversation-log');
+const completionEl = document.getElementById('completion-summary');
 const input = document.getElementById('composer-input');
+
+// Deterministic completion summary: renders above the conversation when a completed
+// session is selected. No AI required — uses persisted inventory + hydrated assessment.
+function syncCompletionSummary(s) {
+  if (!completionEl) return;
+  const sid = s.context && s.context.session_id;
+  if (!sid) { completionEl.textContent = ''; return; }
+  const sessions = s.sessions || [];
+  const bound = sessions.find((x) => x.sid === sid);
+  if (!bound || bound.state !== 'done') { completionEl.textContent = ''; return; }
+
+  const findings = s.assessment && s.assessment.findings ? s.assessment.findings : [];
+  const risk = s.assessment && s.assessment.risk;
+  const count = bound.findings || findings.length || 0;
+
+  const wrap = document.createElement('div');
+
+  // Header
+  const head = document.createElement('div');
+  head.className = 'cs-head';
+  head.innerHTML = `<span class="cs-badge">✓ Complete</span><span class="cs-title">Assessment complete</span>`;
+  wrap.appendChild(head);
+
+  // Finding count
+  const countEl = document.createElement('div');
+  countEl.className = 'cs-count';
+  countEl.textContent = count === 1 ? '1 finding discovered' : `${count} findings discovered`;
+  wrap.appendChild(countEl);
+
+  // Severity breakdown from inventory
+  const sev = bound.severity || {};
+  const sevOrder = ['critical', 'high', 'medium', 'low', 'info'];
+  const sevLabels = { critical: 'Critical', high: 'High', medium: 'Medium', low: 'Low', info: 'Info' };
+  const hasSev = sevOrder.some((k) => (sev[k] || 0) > 0);
+  if (hasSev) {
+    const sevRow = document.createElement('div');
+    sevRow.className = 'cs-findings';
+    for (const k of sevOrder) {
+      if (!sev[k]) continue;
+      const row = document.createElement('div');
+      row.className = 'cs-finding';
+      row.innerHTML = `<span class="sev-chip sev-${k}">${sevLabels[k]}</span><span class="cs-finding-name">${sev[k]} finding${sev[k] === 1 ? '' : 's'}</span>`;
+      sevRow.appendChild(row);
+    }
+    wrap.appendChild(sevRow);
+  }
+
+  // Risk
+  if (risk != null) {
+    const riskEl = document.createElement('div');
+    riskEl.className = 'cs-risk';
+    riskEl.textContent = `Risk score: ${risk}/100`;
+    wrap.appendChild(riskEl);
+  }
+
+  // Actions
+  const actions = document.createElement('div');
+  actions.className = 'cs-actions';
+  const viewFindingsBtn = document.createElement('button');
+  viewFindingsBtn.className = 'btn small';
+  viewFindingsBtn.textContent = 'Review findings';
+  viewFindingsBtn.onclick = () => store.set('view.id', 'findings');
+  actions.appendChild(viewFindingsBtn);
+  if (bound.report) {
+    const reportBtn = document.createElement('button');
+    reportBtn.className = 'btn small ghost';
+    reportBtn.textContent = 'View report';
+    reportBtn.onclick = () => store.set('view.id', 'report');
+    actions.appendChild(reportBtn);
+  }
+  wrap.appendChild(actions);
+
+  completionEl.textContent = '';
+  completionEl.appendChild(wrap);
+}
+store.subscribe(syncCompletionSummary);
 
 // Slice 3: session selection is the single hydrate path. `selectSession` validates the
 // sid against the real backend (the inventory is deduped one-per-target, so a run may
@@ -112,9 +189,20 @@ const sessionPanel = new Sidebar(document.getElementById('sidebar-sessions'), {
 
 const dashboardEl = document.getElementById('dashboard');
 const dashboard = dashboardEl && new Dashboard(dashboardEl, {
-  onNew: () => { assessmentModal.open(); },
+  onNew: (url) => {
+    if (url) {
+      assessmentModal.open();
+      setTimeout(() => {
+        const input = document.getElementById('am-target');
+        if (input) { input.value = url; input.dispatchEvent(new Event('input')); }
+      }, 50);
+    } else {
+      assessmentModal.open();
+    }
+  },
   onSelectSession: (sid) => { selectSession(sid); },
   onRetry: () => boot(),
+  onSuggest: (prompt) => { submit(prompt); },
 });
 
 // Slice 3 view system. The nav bar owns which main-column surface is visible:
@@ -215,6 +303,9 @@ const contextPanel = new ContextPanel(document.getElementById('context-panel'), 
 const artifactPanel = new ArtifactPanel(document.getElementById('artifact-panel'), {
   onOpen: (manifest) => { store.notify(`Open ${manifest.title}`); },
 });
+// P1: Artifacts are accessed through the active assessment, not the global sidebar.
+const artifactWrap = document.getElementById('sidebar-foot');
+if (artifactWrap) artifactWrap.style.display = 'none';
 
 const assessmentPanel = new AssessmentPanel(document.getElementById('assessment-panel'), {
   onSelectFinding: (i) => store.set('selection.finding_index', i),
@@ -400,6 +491,10 @@ async function refresh({ preserveSid } = {}) {
   if (sid && (!transport || transport.sid !== sid)) {
     if (transport) transport.close();
     store.resetRun();
+    // Seed transient state from persisted inventory so all panels show consistent
+    // summary data immediately (finding count, status). SSE replay enriches with
+    // actual finding objects, evidence, graph, etc.
+    if (bound) store.hydrateSessionSummary(bound);
     transport = new SessionTransport(sid, onEnvelope, onError,
       (patch) => store.set('transport', { ...store.getState().transport, ...patch }));
     transport.open();
@@ -578,7 +673,12 @@ function applyDeepLink() {
 }
 
 function onError(message) {
-  store.notify({ kind: 'error', message: message || 'Event stream error' });
+  // Distinguish connection lifecycle (expected) from actual errors. A completed
+  // session reconnecting is not an error and should not produce a red toast that
+  // could be confused with assessment failure.
+  const isConnection = /disconnect|reconnect|Event stream disconnected/i.test(message || '');
+  const kind = isConnection ? 'info' : 'error';
+  store.notify({ kind, message: message || 'Event stream error' });
 }
 
 function artifactFor(ref) {
@@ -656,12 +756,33 @@ function markAuthError(e) {
   }
 }
 
+// Composer: auto-resize textarea, shift+Enter for newline
+input.addEventListener('input', () => {
+  input.style.height = 'auto';
+  input.style.height = Math.min(input.scrollHeight, 160) + 'px';
+});
+
 document.getElementById('composer-send').onclick = () => submit();
-input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); submit(); } });
+input.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); }
+});
 document.getElementById('composer-stop').onclick = () => {
   const sid = store.getState().context.session_id;
   if (sid) api.stop(sid).catch((e) => store.notify({ kind: 'error', message: `Stop failed: ${e.message}` }));
 };
+
+// Session search filter
+const sessSearch = document.getElementById('sess-search');
+if (sessSearch) {
+  sessSearch.addEventListener('input', () => {
+    const q = sessSearch.value.toLowerCase();
+    const items = document.querySelectorAll('#sidebar-sessions .sess');
+    items.forEach((item) => {
+      const text = (item.textContent || '').toLowerCase();
+      item.style.display = text.includes(q) ? '' : 'none';
+    });
+  });
+}
 
 // --- global keys ---
 document.addEventListener('keydown', (e) => {

@@ -112,10 +112,11 @@ class Session:
         _publish_artifacts(self, "attack_graph", g)
         return True
 
-    def ask(self, prompt, default=None):
+    def ask(self, prompt, default=None, prompt_type=None):
         if "website link" in prompt.lower():
             return self.target          # target is set at session creation
-        self._append({"kind": "prompt", "text": prompt, "default": default, "ts": time.time()})
+        self._append({"kind": "prompt", "text": prompt, "default": default,
+                      "prompt_type": prompt_type, "ts": time.time()})
         try:
             answer = self.answers.get(timeout=600)
         except queue.Empty:

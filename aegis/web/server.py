@@ -223,6 +223,50 @@ if _cors_origins:
         )
 
 
+# --- Cache policy (dev vs prod) ------------------------------------------
+# Development: no-cache → browser revalidates every request (no stale assets).
+# Production:  sensible max-age for static assets; HTML always revalidates.
+class _CacheMiddleware:
+    """Starlette middleware that sets Cache-Control on static asset responses."""
+
+    _DEV = "no-store, no-cache, must-revalidate"
+    _PROD_HTML = "no-cache"
+    _PROD_STATIC = "public, max-age=3600"
+
+    def __init__(self, app):
+        self.app = app
+        self._policy = self._DEV if settings.AEGIS_ENV == "development" else None
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http" or self._policy is None:
+            await self.app(scope, receive, send)
+            return
+
+        async def send_wrapper(message):
+            if message["type"] == "http.response.start":
+                headers = dict(message.get("headers", []))
+                ct = headers.get(b"content-type", b"").decode()
+                path = scope.get("path", "")
+                # Only touch our static assets (not API/SSE/HTML page itself)
+                if path.startswith("/css/") or path.startswith("/js/") or path.endswith(".js") or path.endswith(".css"):
+                    extra = b"cache-control", self._DEV.encode()
+                elif path.startswith("/static/"):
+                    extra = b"cache-control", self._DEV.encode()
+                else:
+                    extra = None
+                if extra:
+                    hdrs = list(message.get("headers", []))
+                    # Remove any existing cache-control
+                    hdrs = [h for h in hdrs if h[0] != b"cache-control"]
+                    hdrs.append(extra)
+                    message["headers"] = hdrs
+            await send(message)
+
+        await self.app(scope, receive, send_wrapper)
+
+app.add_middleware(_CacheMiddleware)
+
+
 @app.exception_handler(rate_mod.AbuseDenied)
 async def _abuse_denied_handler(request, exc: rate_mod.AbuseDenied):
     """PR-SEC-04: uniform flat denial body for handler-raised denials. Middleware denials

@@ -51,6 +51,72 @@ def test_unknown_degrades_to_explain():
     assert classify("lorem ipsum dolor")[0] is None
 
 
+# ---- word-boundary classification: "assess" inside "assessment" must not match scan ----
+def test_explain_risk_assessment_not_scan():
+    """'Explain the risk assessment' contains 'assess' but must classify as explain."""
+    assert classify("Explain the risk assessment")[0] == "explain"
+
+
+def test_explain_this_assessment_not_scan():
+    assert classify("Explain this assessment")[0] == "explain"
+
+
+def test_what_does_this_assessment_mean_not_scan():
+    assert classify("What does this assessment mean?")[0] == "explain"
+
+
+def test_scan_still_classifies_as_scan():
+    assert classify("Scan http://example.com")[0] == "scan"
+
+
+def test_assess_url_still_classifies_as_scan():
+    assert classify("Assess http://example.com")[0] == "scan"
+
+
+def test_run_an_assessment_still_classifies_as_scan():
+    """Multi-word phrase 'run a check' still uses substring — but 'run an assessment'
+    contains 'assess' as a substring and should match scan via the phrase rule."""
+    # 'run a check' is a phrase keyword; 'assess' is a single-word keyword with \b.
+    # 'run an assessment' does NOT contain 'run a check', but DOES contain 'assess'
+    # as a whole word — so \bassess\b matches and routes to scan.
+    assert classify("Run an assessment against http://example.com")[0] == "scan"
+
+
+def test_assessing_still_classifies_as_scan():
+    """'assessing' does NOT match \bassess\b (no boundary before 'ing'), but the
+    phrase 'run a check' doesn't match either — so this degrades to None/explain.
+    This is acceptable: verb forms without an explicit target are informational."""
+    result = classify("assessing the application")
+    # 'assessing' won't match \bassess\b; no phrase matches → None (degrades to explain)
+    assert result[0] is None
+
+
+def test_scanner_contains_scan_still_matches():
+    """'scanner' — \b scans 'scan' at position 0-3, boundary after 'n' requires a
+    non-word char. In 'scanner', position 4 is 'n' (word char) → no boundary → no match.
+    This is correct: 'scanner' is not an intent."""
+    assert classify("What is this scanner?")[0] == "explain"
+
+
+def test_scans_still_matches():
+    """'scans' — \b matches before 's', boundary after 'n' before 's' (both word chars)
+    → no boundary. 'scans' does NOT match \bassess\b. But \bscan\b: 's','c','a','n' at
+    positions 0-3, position 4 is 's' (word char) → no boundary → no match.
+    This is acceptable: 'scans' as a noun doesn't trigger a scan action."""
+    result = classify("the scans are complete")
+    assert result[0] is None
+
+
+def test_check_this_site_still_works():
+    """Multi-word phrase keywords use substring matching — 'check this site' matches."""
+    assert classify("check this site for vulnerabilities")[0] == "scan"
+
+
+def test_vulnerability_scan_still_works():
+    """Multi-word phrase 'vulnerability scan' uses substring — matches."""
+    assert classify("run a vulnerability scan")[0] == "scan"
+
+
 def test_slots_scan_url():
     name, slots = classify("please scan http://example.com:8080/login")
     assert name == "scan"

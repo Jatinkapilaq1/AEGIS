@@ -31,6 +31,11 @@ def detach():
     _web_emit = _web_ask = _web_data = None
 
 
+def is_web_attached():
+    """True when the web driver has hooked the UI layer."""
+    return _web_emit is not None
+
+
 def _emit(kind, text):
     global _web_emit
     if _web_emit:
@@ -66,7 +71,11 @@ def banner():
   An AI Security Agent that explains like a doctor
     """
     print(c(text, CYAN, bold=True))
-    _emit("banner", text.strip())
+    # Web UI: the ASCII banner is CLI-only. The workspace frontend has its own
+    # branded welcome screen (dashboard.js). Emitting the ASCII art into the
+    # event stream caused it to render as a raw notice in the conversation.
+    if not _web_emit:
+        _emit("banner", text.strip())
 
 
 def header(text):
@@ -100,9 +109,9 @@ def promo(text):
     _emit("promo", text)
 
 
-def ask(prompt, default=None):
+def ask(prompt, default=None, prompt_type=None):
     if _web_ask:
-        return _web_ask(prompt, default)
+        return _web_ask(prompt, default, prompt_type)
     suffix = f" [{default}]" if default else ""
     answer = input(c(f"\n{prompt}{suffix} > ", YELLOW)).strip()
     if not answer and default:

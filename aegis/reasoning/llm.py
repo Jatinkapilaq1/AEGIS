@@ -12,10 +12,9 @@ class LLM:
     def __init__(self):
         self.enabled = self._probe()
         if not self.enabled:
-            ui.warn(
-                f"No reachable LLM ({settings.LLM_PROVIDER} @ {settings.LLM_BASE_URL}) "
-                "- running in OFFLINE MOCK MODE."
-            )
+            _log.info("llm.offline",
+                      f"No reachable LLM ({settings.LLM_PROVIDER} @ {settings.LLM_BASE_URL})"
+                      " - running in OFFLINE MOCK MODE.")
 
     def _probe(self):
         if settings.LLM_PROVIDER == "ollama":

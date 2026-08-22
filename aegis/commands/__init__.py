@@ -25,6 +25,19 @@ LLM_CLASSIFY_SYSTEM = (
 
 _ACTIONS = ("scan", "open", "report", "stop", "prefs", "close")
 
+# Pre-compiled keyword patterns: single words use \b word-boundary matching to avoid
+# false positives (e.g. "assess" inside "assessment"), multi-word phrases use substring
+# matching (specific enough to not need boundaries).
+_KW_PATTERNS = []
+for _rule_name, _keywords in registry.KEYWORD_RULES:
+    _pats = []
+    for _kw in _keywords:
+        if " " not in _kw:
+            _pats.append(re.compile(r"\b" + re.escape(_kw) + r"\b"))
+        else:
+            _pats.append(_kw)
+    _KW_PATTERNS.append((_rule_name, _pats))
+
 
 def _plan_enabled():
     return settings.FEATURE_PLAN
@@ -48,13 +61,17 @@ def classify(message):
         if name:
             return name, _slots(m, name)
     lower = m.lower()
-    for rule_name, keywords in registry.KEYWORD_RULES:
+    for rule_name, pats in _KW_PATTERNS:
         if rule_name == "plan" and not _plan_enabled():
             continue
         if rule_name == "delegate" and not _agents_enabled():
             continue
-        if any(kw in lower for kw in keywords):
-            return rule_name, _slots(m, rule_name)
+        for pat in pats:
+            if isinstance(pat, re.Pattern):
+                if pat.search(lower):
+                    return rule_name, _slots(m, rule_name)
+            elif pat in lower:
+                return rule_name, _slots(m, rule_name)
     return None, {}
 
 

@@ -1,23 +1,30 @@
-// dashboard.js - Dashboard: the landing surface shown when no session is bound.
+// dashboard.js - Conversational landing surface (ChatGPT-style).
 //
-// Owns the product identity + value proposition, the New Assessment CTA, the previous
-// sessions list (severity counts ride the existing /api/sessions snapshot), an aggregate
-// severity overview, and the dependency/config strip (the read-only /api/health/
-// dependencies probe, OBS-3). Slice 3 additions, all additive over existing endpoints:
-//   - history rows carry the inventory's risk score, absolute date/time and report link
-//   - a first-time CTA in the empty state
-//   - an honest banner when a requested session no longer exists (context.session_error)
-//   - a compact "current session" card when a session is bound but the dashboard view
-//     is open (its actions reuse the existing select/report flows)
-// Entirely render-only; the only actions are "start a new assessment" (the same modal
-// flow as the sidebar) and "resume a past session".
+// The dashboard is the main column surface when no session is bound or the user
+// navigates to "Home". It shows:
+//   1. Centered welcome with suggested prompts
+//   2. Quick-start target input
+//   3. Previous assessments list
+//   4. System status strip
+// All rendering is escaping-only; no new endpoints.
 import { store } from './store.js';
 import { esc, STATE_LABELS } from './renderer.js';
 import { api } from './api.js';
 
+function hostname(url) {
+  try { return new URL(url).hostname || url; } catch { return url; }
+}
+
 const ENGINE_LABEL = {
   httpx: 'HTTP client', ffuf: 'fuzzer', sqlmap: 'sqlmap', nuclei: 'nuclei',
 };
+
+const SUGGESTED_PROMPTS = [
+  { label: 'Scan my website for vulnerabilities', icon: '🔍', prompt: '/scan https://example.com' },
+  { label: 'Run reconnaissance on a target', icon: '🎯', prompt: '/scan' },
+  { label: 'Explain security risks in plain language', icon: '💡', prompt: 'Explain the security risks for my application in plain language.' },
+  { label: 'How does AEGIS work?', icon: '📖', prompt: 'How does AEGIS work? Walk me through the assessment process.' },
+];
 
 function el(tag, className, text) {
   const node = document.createElement(tag);
@@ -45,11 +52,12 @@ function absTime(ts) {
 }
 
 export class Dashboard {
-  constructor(container, { onNew, onSelectSession, onRetry } = {}) {
+  constructor(container, { onNew, onSelectSession, onRetry, onSuggest } = {}) {
     this.el = container;
     this.onNew = onNew || (() => {});
     this.onSelectSession = onSelectSession || (() => {});
     this.onRetry = onRetry || (() => {});
+    this.onSuggest = onSuggest || (() => {});
     store.subscribe((s) => this._render(s));
     this._render(store.getState());
   }
@@ -60,25 +68,6 @@ export class Dashboard {
     const app = state.app || {};
     const sessions = state.sessions || [];
 
-    const hero = el('div', 'dash-hero');
-    const mark = el('div', 'dash-mark', 'A');
-    const heroText = el('div', 'dash-hero-text');
-    heroText.appendChild(el('div', 'dash-name', 'AEGIS'));
-    heroText.appendChild(el('div', 'dash-tag',
-      'Open-source security assessment for the targets you own — it explains what it '
-      + 'finds and proves the fixes, from reconnaissance to a signed verification certificate and report.'));
-    hero.appendChild(mark);
-    hero.appendChild(heroText);
-    host.appendChild(hero);
-
-    const cta = el('div', 'dash-cta');
-    const start = el('button', 'btn primary dash-cta-main', 'New assessment');
-    start.onclick = () => this.onNew();
-    cta.appendChild(start);
-    cta.appendChild(el('span', 'dash-cta-hint',
-      'Paste a URL you own — AEGIS does the rest. No commands needed.'));
-    host.appendChild(cta);
-
     if (state.context && state.context.session_error) {
       const err = banner('warn', state.context.session_error);
       err.classList.add('dash-session-error');
@@ -87,9 +76,6 @@ export class Dashboard {
 
     const current = this._currentSession(state, sessions);
     if (current) host.appendChild(current);
-
-    host.appendChild(this._howItWorks());
-    host.appendChild(this._authNote());
 
     if (app.status === 'unauthorized') {
       host.appendChild(banner('warn',
@@ -101,13 +87,16 @@ export class Dashboard {
       host.appendChild(this._backendBanner());
     }
 
-    host.appendChild(this._depsStrip(state));
-
     if (app.status === 'loading') {
-      const sk = el('div', 'dash-skeleton');
-      for (let i = 0; i < 4; i++) sk.appendChild(el('div', 'dash-skeleton-row'));
-      host.appendChild(sk);
-    } else if (app.status !== 'backend') {
+      host.appendChild(this._loadingSkeleton());
+    } else if (!current && app.status !== 'backend') {
+      host.appendChild(this._welcome());
+      host.appendChild(this._depsStrip(state));
+    } else {
+      host.appendChild(this._depsStrip(state));
+    }
+
+    if (!current && app.status !== 'backend') {
       host.appendChild(this._sessions(state, sessions));
     }
 
@@ -115,9 +104,51 @@ export class Dashboard {
     this.el.appendChild(host);
   }
 
-  // Compact "current session" card for the dashboard view when a session is bound:
-  // the nav bar keeps this view reachable, so it must still show where you are and
-  // offer the same open flows the session views use. No new endpoint is consulted.
+  _welcome() {
+    const wrap = el('div', 'dash-welcome');
+
+    const mark = el('div', 'dash-mark', 'A');
+    wrap.appendChild(mark);
+
+    wrap.appendChild(el('div', 'dash-welcome-title', 'What can I help you with?'));
+    wrap.appendChild(el('div', 'dash-welcome-desc',
+      'AEGIS is an AI security analyst. Enter a target URL below or choose a prompt to begin.'));
+
+    const inputWrap = el('div', 'dash-prompt-input-wrap');
+    const input = el('input', 'am-input dash-prompt-input');
+    input.type = 'url';
+    input.spellcheck = false;
+    input.placeholder = 'Enter target URL (e.g. https://example.com)';
+    inputWrap.appendChild(input);
+    const goBtn = el('button', 'btn primary', 'Assess');
+    goBtn.onclick = () => {
+      const val = (input.value || '').trim();
+      if (val) this.onNew(val);
+    };
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); goBtn.click(); }
+    });
+    inputWrap.appendChild(goBtn);
+    wrap.appendChild(inputWrap);
+
+    const suggestions = el('div', 'dash-suggestions');
+    for (const s of SUGGESTED_PROMPTS) {
+      const chip = el('button', 'dash-suggestion-chip');
+      chip.innerHTML = `<span class="dash-suggestion-icon">${s.icon}</span> ${esc(s.label)}`;
+      chip.onclick = () => this.onSuggest(s.prompt);
+      suggestions.appendChild(chip);
+    }
+    wrap.appendChild(suggestions);
+
+    return wrap;
+  }
+
+  _loadingSkeleton() {
+    const sk = el('div', 'dash-skeleton');
+    for (let i = 0; i < 4; i++) sk.appendChild(el('div', 'dash-skeleton-row'));
+    return sk;
+  }
+
   _currentSession(state, sessions) {
     const sid = state.context && state.context.session_id;
     if (!sid) return null;
@@ -126,14 +157,14 @@ export class Dashboard {
     box.appendChild(el('div', 'dash-section-title', 'Current assessment'));
     const card = el('div', 'dash-current-card');
     if (!s) {
-      card.appendChild(el('div', 'dash-empty', 'This session is not in the inventory. Open it from the sidebar.'));
+      card.appendChild(el('div', 'dash-empty-text', 'This session is not in the inventory. Open it from the sidebar.'));
       box.appendChild(card);
       return box;
     }
     const left = el('div', 'dash-current-main');
     left.appendChild(el('span', `dot ${esc(s.state)}`));
     const mid = el('div', 'dash-current-text');
-    mid.appendChild(el('div', 'dash-current-url', s.target));
+    mid.appendChild(el('div', 'dash-current-url', hostname(s.target)));
     const parts = [`${STATE_LABELS[s.state] || s.state}`];
     if (s.risk != null) parts.push(`risk score ${s.risk}`);
     parts.push(`${s.findings} findings`);
@@ -154,34 +185,6 @@ export class Dashboard {
     card.appendChild(actions);
     box.appendChild(card);
     return box;
-  }
-
-  _howItWorks() {
-    const strip = el('div', 'dash-how');
-    const steps = [
-      ['1 · Assess', 'AEGIS runs reconnaissance, targeted checks and deep analysis against the URL you provide — then explains each finding in plain language.'],
-      ['2 · Fix', 'Every finding gets an exact remediation plan. Approve the fixes and AEGIS re-checks to verify them.'],
-      ['3 · Prove', 'A written report and a verification certificate show what was found and what was fixed.'],
-    ];
-    for (const [title, body] of steps) {
-      const step = el('div', 'dash-how-step');
-      step.appendChild(el('div', 'dash-how-title', title));
-      step.appendChild(el('div', 'dash-how-body', body));
-      strip.appendChild(step);
-    }
-    return strip;
-  }
-
-  // DEMO-1: first-time-viewer honesty. State plainly what is scanned and the consent
-  // boundary - a demo user must know the allowlist without hunting for it.
-  _authNote() {
-    const note = el('div', 'dash-authnote');
-    note.appendChild(el('span', 'dash-authnote-label', 'What can you assess?'));
-    note.appendChild(el('div', 'dash-authnote-text',
-      'Only targets you own or are authorized to test. AEGIS respects the consent gates '
-      + 'it shows you — it will pause and ask before proceeding. Assess the local demo '
-      + 'target, never anything you do not control.'));
-    return note;
   }
 
   _configBanner(state) {
@@ -243,30 +246,6 @@ export class Dashboard {
     box.appendChild(head);
 
     if (!sessions.length) {
-      const empty = el('div', 'dash-welcome');
-      empty.appendChild(el('div', 'dash-welcome-title', 'Welcome to AEGIS'));
-      empty.appendChild(el('div', 'dash-welcome-sub',
-        'Run your first authorized security assessment.'));
-      empty.appendChild(el('div', 'dash-welcome-desc',
-        'Enter a target you own or have explicit permission to test. '
-        + 'AEGIS will guide you through reconnaissance, findings, risk, '
-        + 'remediation, verification, and reporting.'));
-      const cta = el('button', 'btn primary dash-welcome-cta', 'New Assessment');
-      cta.onclick = () => this.onNew();
-      empty.appendChild(cta);
-      const steps = el('div', 'dash-welcome-steps');
-      const items = [
-        'Add an authorized target',
-        'Review findings and risk',
-        'Investigate, remediate, and generate a report',
-      ];
-      for (let i = 0; i < items.length; i++) {
-        steps.appendChild(el('div', 'dash-welcome-step', `${i + 1}. ${items[i]}`));
-      }
-      empty.appendChild(steps);
-      empty.appendChild(el('div', 'dash-welcome-note',
-        'Only assess systems you own or are explicitly authorized to test.'));
-      box.appendChild(empty);
       return box;
     }
 
@@ -297,13 +276,13 @@ export class Dashboard {
       row.innerHTML = `
         <span class="dot ${esc(s.state)}"></span>
         <span class="ds-main">
-          <span class="ds-url">${esc(s.target)}</span>
+          <span class="ds-url">${esc(hostname(s.target))}</span>
           <span class="ds-meta">${stateText}${riskText} · ${s.findings} findings</span>
           <span class="ds-time">${esc(dateText)}${relText ? ` (${esc(relText)})` : ''}</span>
           ${s.report ? `<span class="ds-report">report: <span class="ds-report-name">${esc(s.report)}</span></span>` : ''}
         </span>
         <span class="ds-sev">${sevChips(s.severity)}</span>
-        <span class="ds-open">open →</span>`;
+        <span class="ds-open">open</span>`;
       row.onclick = () => this.onSelectSession(s.sid);
       list.appendChild(row);
     }

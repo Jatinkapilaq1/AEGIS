@@ -15,6 +15,10 @@ function empty(text) {
 const SEV_ORDER = ['critical', 'high', 'medium', 'low', 'info'];
 const SEV_LABELS = { critical: 'Critical', high: 'High', medium: 'Medium', low: 'Low', info: 'Info' };
 
+function hostname(url) {
+  try { return new URL(url).hostname || url; } catch { return url; }
+}
+
 function sevClass(sev) {
   return SEV_ORDER.includes(sev) ? sev : 'info';
 }
@@ -55,7 +59,7 @@ export class Sidebar {
           const riskText = s.risk != null ? ` · risk ${s.risk}` : '';
           return `<button class="sess${active}" data-sid="${esc(s.sid)}">
             <span class="dot ${esc(live)}"></span>
-            <span class="t"><span class="url">${esc(s.target)}</span>
+            <span class="t"><span class="url">${esc(hostname(s.target))}</span>
             <span class="meta">${esc(STATE_LABELS[live] || live)}${riskText} · ${s.findings} findings</span></span>
             <span class="count">${esc(sevCount(s.severity))}</span></button>`;
         }).join('')
@@ -87,35 +91,47 @@ export class ContextPanel {
   _render(state) {
     const ctx = state.context;
     const host = document.createElement('div');
-    host.innerHTML = `<div class="panel-block">
-        <div class="panel-label">Thread</div>
-        <div class="thread-pill">${esc(ctx.thread || 'greeting')}</div>
-      </div>`;
-    const asset = host.querySelector('.panel-block').cloneNode(true);
-    asset.innerHTML = `<div class="panel-label">Target</div>
-      <div class="mono" title="${esc(ctx.asset || '')}">${esc(ctx.asset || 'no bound target')}</div>`;
+    // P3: User-focused — Target only. Thread/execution/modes/defaults are internals.
+    const asset = document.createElement('div');
+    asset.className = 'panel-block';
+    asset.innerHTML = `<div class="ctx-row">
+      <span class="ctx-label">Target</span>
+      <span class="ctx-value" title="${esc(ctx.asset || '')}">${esc(ctx.asset || 'no bound target')}</span>
+    </div>`;
     host.appendChild(asset);
 
-    const exec = host.querySelector('.panel-block').cloneNode(true);
-    const execState = ctx.execution
-      ? `${STATE_LABELS[ctx.execution.state] || ctx.execution.state}${ctx.execution.cancel_reason ? ' (stop requested)' : ''}` : 'none';
-    exec.innerHTML = `<div class="panel-label">Execution</div>
-      <div class="mono">${esc(execState)}</div>`;
-    host.appendChild(exec);
+    const sid = ctx.session_id;
+    if (sid) {
+      const sessions = state.sessions || [];
+      const bound = sessions.find((s) => s.sid === sid);
+      if (bound) {
+        const statusRow = document.createElement('div');
+        statusRow.className = 'panel-block';
+        statusRow.innerHTML = `<div class="ctx-row">
+          <span class="ctx-label">Status</span>
+          <span class="ctx-value">${esc(STATE_LABELS[bound.state] || bound.state)}</span>
+        </div>`;
+        host.appendChild(statusRow);
 
-    const modesBlock = host.querySelector('.panel-block').cloneNode(true);
-    const modes = (state.mode.modes || []).length
-      ? state.mode.modes.map((m) =>
-          `<button class="mode-chip${m.active ? ' active' : ''}" data-mode="${esc(m.id)}">${esc(m.label)}</button>`).join('')
-      : '<div class="panel-empty">No modes yet</div>';
-    modesBlock.innerHTML = `<div class="panel-label">Modes</div><div class="mode-row">${modes}</div>`;
-    host.appendChild(modesBlock);
+        if (bound.risk != null) {
+          const riskRow = document.createElement('div');
+          riskRow.className = 'panel-block';
+          riskRow.innerHTML = `<div class="ctx-row">
+            <span class="ctx-label">Risk</span>
+            <span class="ctx-value ctx-risk">${esc(String(bound.risk))}</span>
+          </div>`;
+          host.appendChild(riskRow);
+        }
 
-    const defaultsBlock = host.querySelector('.panel-block').cloneNode(true);
-    const defaults = ctx.defaults || {};
-    defaultsBlock.innerHTML = `<div class="panel-label">Defaults</div>
-      <div class="mono">format: ${esc(defaults.format || 'pdf')} · autopilot: ${defaults.autopilot ? 'on' : 'off'}</div>`;
-    host.appendChild(defaultsBlock);
+        const findingsRow = document.createElement('div');
+        findingsRow.className = 'panel-block';
+        findingsRow.innerHTML = `<div class="ctx-row">
+          <span class="ctx-label">Findings</span>
+          <span class="ctx-value">${esc(String(bound.findings || 0))}</span>
+        </div>`;
+        host.appendChild(findingsRow);
+      }
+    }
 
     this.el.textContent = '';
     this.el.appendChild(host);
@@ -599,9 +615,8 @@ export class ReportPanel {
   }
 }
 
-// ---- DepsPanel: dependency/config visibility (OBS-3 probe, read-only) ----
-// Engines/LLM/storage status from /api/health/dependencies. Collapses to a single
-// muted line when everything is healthy; expands to chips when anything is degraded.
+// ---- DepsPanel: dependency/config visibility ----
+// P10: Single restrained indicator, not a wall of chips.
 export class DepsPanel {
   constructor(container) {
     this.el = container;
@@ -612,11 +627,8 @@ export class DepsPanel {
   _render(state) {
     const deps = (state.app && state.app.deps) || null;
     this.el.textContent = '';
-    if (!deps) {
-      this.el.appendChild(empty('System status not available.'));
-      return;
-    }
-    const host = document.createElement('div');
+    if (!deps) return;
+
     const problems = [];
     const engines = deps.engines || {};
     for (const [name, ok] of Object.entries(engines)) {
@@ -625,29 +637,25 @@ export class DepsPanel {
     if (deps.llm && deps.llm.reachable === false) problems.push('llm');
     if (deps.storage && deps.storage.writable === false) problems.push('storage');
 
-    if (!problems.length) {
-      const line = document.createElement('div');
-      line.className = 'deps-ok-line';
-      line.innerHTML = '<span class="chip deps-ok">systems operational</span>';
-      host.appendChild(line);
-      this.el.appendChild(host);
-      return;
-    }
+    if (!problems.length) return;
 
-    const head = document.createElement('div');
-    head.className = 'deps-problem-head';
-    head.appendChild(document.createTextNode('Something needs attention'));
-    host.appendChild(head);
-    const chips = document.createElement('div');
-    chips.className = 'deps-chips';
+    const host = document.createElement('div');
+    host.className = 'sys-health';
+    const btn = document.createElement('button');
+    btn.className = 'sys-health-btn';
+    btn.innerHTML = `<span class="sys-health-dot"></span> System attention required <span class="sys-health-count">${problems.length}</span>`;
+    const details = document.createElement('div');
+    details.className = 'sys-health-details hide';
     for (const name of problems) {
-      chips.appendChild(el('span', 'chip deps-fail', name));
+      details.appendChild(el('div', 'sys-health-item', `${name} — needs attention`));
     }
-    host.appendChild(chips);
-    const note = document.createElement('div');
-    note.className = 'deps-note';
-    note.textContent = 'Assessment may be limited until these are fixed.';
-    host.appendChild(note);
+    const setup = el('a', 'sys-health-link', 'Setup instructions');
+    setup.href = '/docs/setup';
+    setup.target = '_blank';
+    details.appendChild(setup);
+    btn.onclick = () => details.classList.toggle('hide');
+    host.appendChild(btn);
+    host.appendChild(details);
     this.el.appendChild(host);
   }
 }

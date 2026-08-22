@@ -128,14 +128,13 @@ function responseFrame(env, opts) {
   const p = env.payload || {};
   const layers = Array.isArray(p.layers) ? p.layers : [];
   const m = el('div', 'msg msg-assistant');
+  const avatar = el('div', 'msg-avatar', 'A');
+  m.appendChild(avatar);
+  const wrap = el('div', 'msg-body');
   const card = el('div', 'resp-card');
 
-  const head = el('div', 'resp-head');
-  const badge = el('span', 'resp-intent', p.intent ? `/${p.intent}` : 'answer');
-  head.appendChild(badge);
-  if (p.hypothesis) head.appendChild(el('span', 'badge hypothesis', 'hypothesis'));
-  if (p.offline) head.appendChild(el('span', 'badge offline', 'offline'));
-  card.appendChild(head);
+  // P2: Natural assistant response — no technical header by default.
+  // The /intent tag and hypothesis/offline badges are inside the collapsible provenance.
 
   if (p.text) {
     const body = el('div', 'md');
@@ -143,7 +142,10 @@ function responseFrame(env, opts) {
     card.appendChild(body);
   }
 
-  const layerRow = el('div', 'resp-layers');
+  const layerRow = el('details', 'resp-provenance');
+  const summary = el('summary', 'prov-summary', 'Reasoning & provenance');
+  layerRow.appendChild(summary);
+  const layersInner = el('div', 'resp-layers');
   for (const layer of layers) {
     const block = el('div', `resp-layer resp-${layer.level}`);
     const label = el('div', 'layer-label', layer.level);
@@ -156,8 +158,9 @@ function responseFrame(env, opts) {
       for (const ref of layer.refs) refs.appendChild(refChip(ref, opts));
       block.appendChild(refs);
     }
-    layerRow.appendChild(block);
+    layersInner.appendChild(block);
   }
+  layerRow.appendChild(layersInner);
   card.appendChild(layerRow);
 
   if (Array.isArray(p.artifacts) && p.artifacts.length && opts && opts.artifactFor) {
@@ -176,7 +179,8 @@ function responseFrame(env, opts) {
     }
     card.appendChild(artRow);
   }
-  m.appendChild(card);
+  wrap.appendChild(card);
+  m.appendChild(wrap);
   const a = authorChip(env);
   if (a) m.appendChild(a);
   return m;
@@ -218,14 +222,25 @@ function stageFrame(env, opts) {
 function gateQuickAnswers(p) {
   const text = (p.text || '').trim();
   const def = (p.default == null ? '' : String(p.default)).trim().toLowerCase();
+  const ptype = p.prompt_type || '';
+
+  // Type-specific answer sets override text parsing.
+  if (ptype === 'report_format') return ['pdf', 'docx', 'excel'];
+  if (ptype === 'finding_selection') return ['skip'];
+  if (ptype === 'explain_mode') return ['eli5', 'flowchart', 'command'];
+
+  // Consent gates: text-based detection.
+  if (/proceed|continue|re-?run|confirm|next step/i.test(text)) return ['y', 'n'];
+
+  // Parenthesized option list: (pdf / docx / excel).
   let m = /\(([^()]*)\)/.exec(text);
   if (m && m[1].includes('/')) {
     return m[1].split('/').map(s => s.trim()).filter(Boolean);
   }
+  // Colon-separated list: pdf / docx / excel
   m = /:\s*([a-z0-9 ]+\s*\/\s*[a-z0-9 ]+(\s*\/\s*[a-z0-9 ]+)*)/i.exec(text);
   if (m) return m[1].split('/').map(s => s.trim()).filter(Boolean);
   if (def === 'y' || def === 'n') return ['y', 'n'];
-  if (/proceed|continue|re-?run|confirm|next step/i.test(text)) return ['y', 'n'];
   if (def) return [def];
   return [];
 }
@@ -234,6 +249,8 @@ function gateAnswerLabel(v) {
   const s = String(v || '').trim();
   if (s === 'y') return 'Yes';
   if (s === 'n') return 'No';
+  if (s === 'skip') return 'Skip';
+  if (s === 'eli5') return 'Like I'm 5';
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
@@ -294,13 +311,39 @@ function noticeFrame(env) {
   const type = env.type || '';
   let kind = 'notice';
   let text = env.payload?.text || '';
-  if (type === 'assessment.interrupted') kind = 'notice interrupted';
-  else if (type === 'assessment.failed') kind = 'notice error';
-  else if (type === 'memory.compacted') kind = 'notice faint';
+  // P7: Compress authorization/interrupted states into one polished message
+  if (type === 'assessment.interrupted') {
+    kind = 'notice interrupted';
+    text = text || 'Assessment interrupted — partial results were preserved.';
+  } else if (type === 'assessment.failed') {
+    kind = 'notice error';
+    text = text || 'Assessment failed.';
+  } else if (type === 'assessment.started') {
+    // Check if there's an authorization requirement
+    const needsAuth = env.payload && (env.payload.needs_authorization || env.payload.authorization_required);
+    if (needsAuth) {
+      kind = 'notice warn';
+      const target = env.payload.target || '';
+      text = target
+        ? `Authorization required — confirm that you own or have permission to assess ${target}.`
+        : 'Authorization required — confirm that you own or have permission to assess this target.';
+    } else {
+      kind = 'notice ok';
+      text = text || 'Assessment started.';
+    }
+  } else if (type === 'memory.compacted') kind = 'notice faint';
   else if (type === 'session.resumed') kind = 'notice';
   else if (type === 'session.closed') kind = 'notice';
+  else if (type === 'target.authorization_required') {
+    kind = 'notice warn';
+    text = text || 'Authorization required — confirm that you own or have permission to assess this target.';
+  }
   const m = el('div', 'msg msg-assistant');
-  m.appendChild(el('div', kind, text || type));
+  const avatar = el('div', 'msg-avatar', 'A');
+  m.appendChild(avatar);
+  const wrap = el('div', 'msg-body');
+  wrap.appendChild(el('div', kind, text || type));
+  m.appendChild(wrap);
   return m;
 }
 
@@ -359,6 +402,38 @@ function artifactFrame(env, opts) {
   const c = authorChip(env);
   if (c) m.appendChild(c);
   return m;
+}
+
+// ---- streaming indicator ----
+let _streamingEl = null;
+let _streamingCard = null;
+
+function startStreaming(text) {
+  stopStreaming();
+  const m = el('div', 'msg msg-assistant fade-in');
+  const avatar = el('div', 'msg-avatar', 'A');
+  m.appendChild(avatar);
+  const wrap = el('div', 'msg-body');
+  const card = el('div', 'resp-card resp-streaming');
+  const body = el('div', 'md');
+  body.textContent = text || '';
+  card.appendChild(body);
+  wrap.appendChild(card);
+  m.appendChild(wrap);
+  _streamingEl = m;
+  _streamingCard = body;
+  return m;
+}
+
+function updateStreaming(text) {
+  if (_streamingCard) {
+    _streamingCard.textContent = text;
+  }
+}
+
+function stopStreaming() {
+  _streamingEl = null;
+  _streamingCard = null;
 }
 
 // ---- public API -------------------------------------------------------------

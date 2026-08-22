@@ -15,6 +15,17 @@ from aegis import secrets as secrets_store
 from config import settings
 
 VALID_URL = re.compile(r"^https?://[^\s]+$")
+REPORT_FORMATS = {"pdf", "docx", "excel"}
+_UNREACHABLE_PATTERNS = (
+    "Connection refused", "WinError 10061", "NewConnectionError",
+    "Max retries exceeded", "Name or service not known",
+    "getaddrinfo failed", "Errno 11001", "Errno 10060",
+    "timed out", "ConnectTimeout", "ConnectionResetError",
+)
+
+
+def _is_unreachable(error_msg):
+    return any(p in error_msg for p in _UNREACHABLE_PATTERNS)
 
 
 def run():
@@ -32,6 +43,15 @@ def run():
 
     fingerprint = _stage_fingerprint(target)
     findings = _stage_scan(target, fingerprint)
+
+    if not findings and fingerprint.get("error") and _is_unreachable(fingerprint["error"]):
+        ui.fail(f"Assessment could not reach the target.")
+        ui.fail(f"AEGIS was unable to connect to {target}.")
+        ui.fail(f"No security conclusion can be drawn from this run.")
+        raise RuntimeError(
+            f"Target unreachable: {target}. "
+            f"AEGIS was unable to connect. No security conclusion can be drawn."
+        )
 
     ui.header("Scan complete")
     ui.info(f"{len(findings)} findings captured.")
@@ -71,12 +91,22 @@ def run():
         ui.info(f"Compliance controls affected: {', '.join(affected_frameworks(compliance)) or 'none'}")
         ui.info(f"Fix playbook ready for {len(fix_playbook)} findings.")
 
-    fmt = ui.ask("Report format? (pdf / docx / excel)", default="pdf").strip().lower()
-    report_path = report_mod.build(target, fingerprint, findings, attack_path, risk, narrative,
-                                   fmt, compliance=compliance, fixes=fix_playbook,
-                                   observations=_observations(findings))
-    ui.ok(f"Audit report saved: {report_path}")
-    ui.emit_data("report", {"path": str(report_path), "fmt": fmt})
+    fmt = ui.ask("Report format? (pdf / docx / excel)", default="pdf",
+                 prompt_type="report_format").strip().lower()
+    while fmt not in REPORT_FORMATS:
+        fmt = ui.ask(
+            f"Invalid format '{fmt}'. Report format? (pdf / docx / excel)",
+            default="pdf", prompt_type="report_format"
+        ).strip().lower()
+    try:
+        report_path = report_mod.build(target, fingerprint, findings, attack_path, risk, narrative,
+                                       fmt, compliance=compliance, fixes=fix_playbook,
+                                       observations=_observations(findings))
+        ui.ok(f"Audit report saved: {report_path}")
+        ui.emit_data("report", {"path": str(report_path), "fmt": fmt})
+    except Exception as exc:
+        ui.warn(f"Report generation failed ({fmt}): {exc}")
+        ui.warn("The assessment completed successfully. Report generation is optional.")
 
     if gate("personas", "Next: per-persona summaries (CEO / CTO / Developer)."):
         for persona in personas_mod.PERSONAS:
@@ -100,10 +130,22 @@ def run():
 
 
 def _intro():
-    ui.info("I'm AEGIS - an AI security agent that scans a website, shows you how an attacker")
-    ui.info("would chain its weaknesses, and explains everything like a doctor.")
-    ui.warn("LEGAL CHECK: Only run this against websites you OWN or have written permission to test.")
-    ui.warn("Scanning someone else's site without authorization is illegal in most jurisdictions.")
+    # Web UI: emit one consolidated intro message instead of 4 fragmented chunks.
+    # The web frontend renders this as a single assistant notice; the CLI still
+    # prints each line individually.
+    combined = ("I'm AEGIS — an AI security analyst. I can assess your target, "
+                "investigate findings and help you understand what to remediate.\n\n"
+                "Before the assessment begins, confirm that you own the target or "
+                "have explicit permission to test it.\n\n"
+                "LEGAL: Only run this against websites you OWN or have written "
+                "permission to test. Unauthorized scanning is illegal.")
+    if ui.is_web_attached():
+        ui._emit("info", combined)
+    else:
+        ui.info("I'm AEGIS - an AI security agent that scans a website, shows you how an attacker")
+        ui.info("would chain its weaknesses, and explains everything like a doctor.")
+        ui.warn("LEGAL CHECK: Only run this against websites you OWN or have written permission to test.")
+        ui.warn("Scanning someone else's site without authorization is illegal in most jurisdictions.")
 
 
 def _collect_target():
@@ -257,17 +299,25 @@ def _stage_explain(findings):
     ui.info("or with a real command example. Type the number to pick, or 'skip'.")
     for i, f in enumerate(findings[:10], 1):
         ui.info(f"{i}. [{f.get('severity')}] {f.get('name')}")
-    choice = ui.ask("Which finding (number)?", default="skip").strip().lower()
-    if choice == "skip":
+    choice = ui.ask("Which finding (number)?", default="skip",
+                    prompt_type="finding_selection").strip().lower()
+    if choice in ("skip", "s", ""):
         ui.info("Skipped. Every finding still has a plain-English note in the report.")
         return
     try:
         idx = int(choice) - 1
+        if idx < 0 or idx >= len(findings):
+            ui.warn(f"Number {choice} is out of range (1-{len(findings)}). Skipping.")
+            return
         f = findings[idx]
-    except (ValueError, IndexError):
-        ui.warn("Not a valid number - skipping.")
+    except ValueError:
+        ui.warn(f"Invalid input '{choice}' — expected a number or 'skip'. Skipping.")
         return
-    mode = ui.ask("Explain as: eli5 / flowchart / command", default="eli5").strip().lower()
+    mode = ui.ask("Explain as: eli5 / flowchart / command", default="eli5",
+                  prompt_type="explain_mode").strip().lower()
+    while mode not in ("eli5", "flowchart", "command"):
+        mode = ui.ask(f"Invalid mode '{mode}'. Explain as: eli5 / flowchart / command",
+                      default="eli5", prompt_type="explain_mode").strip().lower()
     if mode == "eli5":
         ui.info(f"ELI5: {f.get('name')} - {_eli5(f)}")
     elif mode == "flowchart":

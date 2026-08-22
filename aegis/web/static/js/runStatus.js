@@ -99,27 +99,28 @@ export class LiveRunPanel {
     const stageText = run.state === 'starting'
       ? 'Waiting for the assessment to report in…'
       : (run.stage_text || (stageKey ? stageLabel(stageKey) : '—'));
-    const row1 = el('div', 'run-row');
-    row1.appendChild(el('span', 'run-label', prog ? `stage ${prog.index} of ${prog.total}` : 'stage'));
-    row1.appendChild(el('span', 'run-value', esc(stageText)));
-    status.appendChild(row1);
+
     if (prog) {
-      const track = el('div', 'run-track');
-      const fill = el('div', 'run-track-fill');
-      fill.style.width = `${Math.round((prog.index / prog.total) * 100)}%`;
-      track.appendChild(fill);
-      status.appendChild(track);
+      const progBar = el('div', 'run-prog-bar');
+      const progFill = el('div', 'run-prog-fill');
+      progFill.style.width = `${Math.round((prog.index / prog.total) * 100)}%`;
+      progBar.appendChild(progFill);
+      const progLabel = el('div', 'run-prog-label', `Stage ${prog.index} of ${prog.total} — ${stageText}`);
+      status.appendChild(progBar);
+      status.appendChild(progLabel);
+    } else {
+      const row1 = el('div', 'run-row');
+      row1.appendChild(el('span', 'run-label', 'stage'));
+      row1.appendChild(el('span', 'run-value', esc(stageText)));
+      status.appendChild(row1);
     }
-    const row2 = el('div', 'run-row');
-    row2.appendChild(el('span', 'run-label', 'findings'));
-    row2.appendChild(el('span', 'run-value', String(run.findings || 0)));
-    status.appendChild(row2);
-    const row3 = el('div', 'run-row');
-    row3.appendChild(el('span', 'run-label', 'elapsed'));
-    const elapsed = el('span', 'run-value', fmtElapsed(this._elapsedOf(run)));
+
+    const metaRow = el('div', 'run-meta-row');
+    metaRow.appendChild(el('span', 'run-meta-item', `${run.findings || 0} findings`));
+    const elapsed = el('span', 'run-meta-item', fmtElapsed(this._elapsedOf(run)));
     elapsed.dataset.elapsed = '1';
-    row3.appendChild(elapsed);
-    status.appendChild(row3);
+    metaRow.appendChild(elapsed);
+    status.appendChild(metaRow);
     host.appendChild(status);
 
     // Stalled vs waiting: a gate awaiting an answer is "waiting for the user" (the
@@ -168,8 +169,14 @@ export class LiveRunPanel {
   }
 
   _elapsedOf(run) {
-    if (run.state === 'running' && run.started_at) return Date.now() - run.started_at;
-    return run.started_at ? Date.now() - run.started_at : 0;
+    // For completed/failed/interrupted sessions, freeze at last_activity_at (which
+    // was set from finished_at during hydration or from the last event during live).
+    // For running sessions, tick against Date.now().
+    if (!run.started_at) return 0;
+    const end = (run.state === 'done' || run.state === 'error' || run.state === 'interrupted')
+      ? (run.last_activity_at || run.started_at)
+      : Date.now();
+    return Math.max(0, end - run.started_at);
   }
 
   _lastErrorLine(run) {
