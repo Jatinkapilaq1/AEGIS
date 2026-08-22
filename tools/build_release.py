@@ -1,13 +1,13 @@
 """
-Build AEGIS v0.1.0 release artifact.
+Build AEGIS v0.2.0 release artifact.
 Direct-to-ZIP — no staging directory needed for speed.
 
 Usage:
     python tools/build_release.py
 
 Produces:
-    dist/AEGIS-v0.1.0-windows.zip
-    dist/AEGIS-v0.1.0-windows.zip.sha256
+    dist/AEGIS-v0.2.0-windows.zip
+    dist/AEGIS-v0.2.0-windows.zip.sha256
 """
 
 import hashlib
@@ -18,7 +18,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DIST = ROOT / "dist"
-PREFIX = "AEGIS-v0.1.0"
+PREFIX = "AEGIS-v0.2.0"
 
 
 def get_version():
@@ -62,6 +62,7 @@ def want_tool(rel: str) -> bool:
 
 
 TOP_FILES = ["web.py", "requirements.txt", "README.md", "LICENSE", "CHANGELOG.md", ".env.example"]
+TOP_TOOLS = ["tools/clean_demo_state.py"]
 
 
 def main():
@@ -78,6 +79,13 @@ def main():
 
         # 1. Top-level files
         for fname in TOP_FILES:
+            f = ROOT / fname
+            if f.exists():
+                zf.write(f, f"{PREFIX}/{fname}")
+                count += 1
+
+        # 1b. Top-level tools scripts
+        for fname in TOP_TOOLS:
             f = ROOT / fname
             if f.exists():
                 zf.write(f, f"{PREFIX}/{fname}")
@@ -110,7 +118,7 @@ def main():
                     if count % 2000 == 0:
                         print(f"  {count} files...")
 
-        # 5. tools/ — only allowed binaries + licenses
+        # 5. tools/ — allowed scripts + binaries + licenses
         tools = ROOT / "tools"
         if tools.exists():
             for f in tools.rglob("*"):

@@ -4,6 +4,33 @@ All notable changes to AEGIS will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.2.0] - 2026-08-22
+
+### Added
+
+- Conversational workspace: ChatGPT/Gemini-style assessment interface with real-time streaming
+- Completion summary card with deterministic severity breakdown, risk score, and review actions
+- Typed prompt system: authorization, finding selection, report format, and explain-mode prompts render as context-aware UI controls
+- Answer validation: invalid answers re-prompt instead of crashing the assessment
+- Terminal state lock: completed/failed assessments cannot be resurrected by trailing events
+- Demo state cleanup tool (`python tools/clean_demo_state.py --yes`)
+- Session inventory hydration: ContextPanel and LiveRunPanel show consistent counts immediately on selection
+
+### Changed
+
+- Elapsed time calculation: backend epoch-second timestamps normalized to milliseconds; duration freezes on completion instead of ticking indefinitely
+- Target-unreachable assessments now fail with a clear error state instead of producing a misleading "Scan complete / 0 findings" result
+- Report generation failures no longer corrupt the assessment state; the assessment stays complete and report errors are surfaced independently
+- SSE reconnection events display as informational status, not error toasts
+- LLM availability warnings are suppressed from the event stream; LLM status is shown in the dependency health panel instead
+
+### Fixed
+
+- LLM warning spam: multiple `LLM()` instantiations no longer emit duplicate offline warnings into session event streams
+- Intro consolidation: web-mode intro emits one combined message instead of four fragmented events
+- ASCII banner suppressed in web mode (CLI-only)
+- Word-boundary-aware intent classification for slash-commands
+
 ## [0.1.0] - 2026-08-20
 
 ### Added

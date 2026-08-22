@@ -173,7 +173,7 @@ For detailed architecture documentation, see `docs/ARCHITECTURE.md`.
 
 ## Platform support
 
-AEGIS v0.1 has been validated primarily on Windows.
+AEGIS v0.2 has been validated primarily on Windows.
 
 | Platform | Status | Notes |
 |---|---|---|
