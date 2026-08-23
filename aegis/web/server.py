@@ -235,30 +235,32 @@ class _CacheMiddleware:
 
     def __init__(self, app):
         self.app = app
-        self._policy = self._DEV if settings.AEGIS_ENV == "development" else None
+        self._dev = settings.AEGIS_ENV == "development"
 
     async def __call__(self, scope, receive, send):
-        if scope["type"] != "http" or self._policy is None:
+        if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
 
         async def send_wrapper(message):
             if message["type"] == "http.response.start":
-                headers = dict(message.get("headers", []))
-                ct = headers.get(b"content-type", b"").decode()
                 path = scope.get("path", "")
-                # Only touch our static assets (not API/SSE/HTML page itself)
-                if path.startswith("/css/") or path.startswith("/js/") or path.endswith(".js") or path.endswith(".css"):
-                    extra = b"cache-control", self._DEV.encode()
-                elif path.startswith("/static/"):
-                    extra = b"cache-control", self._DEV.encode()
-                else:
-                    extra = None
-                if extra:
+                is_static = (path.startswith("/css/") or path.startswith("/js/")
+                             or path.endswith(".js") or path.endswith(".css")
+                             or path.startswith("/static/"))
+                is_html = path == "/" or path.endswith(".html")
+                is_asset = is_static or is_html
+
+                if is_asset:
+                    if self._dev:
+                        cache = self._DEV
+                    elif is_static:
+                        cache = self._PROD_STATIC
+                    else:
+                        cache = self._PROD_HTML
                     hdrs = list(message.get("headers", []))
-                    # Remove any existing cache-control
                     hdrs = [h for h in hdrs if h[0] != b"cache-control"]
-                    hdrs.append(extra)
+                    hdrs.append((b"cache-control", cache.encode()))
                     message["headers"] = hdrs
             await send(message)
 
@@ -389,7 +391,9 @@ def index():
     # classic single-file UI when FEATURE_WORKSPACE is on; flag off serves the legacy
     # index.html byte-for-byte.
     if settings.FEATURE_WORKSPACE:
-        return FileResponse(STATIC / "workspace.html")
+        html = (STATIC / "workspace.html").read_text(encoding="utf-8")
+        html = html.replace("{{VERSION}}", _VERSION)
+        return Response(content=html, media_type="text/html")
     return FileResponse(STATIC / "index.html")
 
 

@@ -1,13 +1,13 @@
 """
-Build AEGIS v0.2.0 release artifact.
+Build AEGIS release artifact.
 Direct-to-ZIP — no staging directory needed for speed.
 
 Usage:
     python tools/build_release.py
 
 Produces:
-    dist/AEGIS-v0.2.0-windows.zip
-    dist/AEGIS-v0.2.0-windows.zip.sha256
+    dist/AEGIS-v<VERSION>-windows.zip
+    dist/AEGIS-v<VERSION>-windows.zip.sha256
 """
 
 import hashlib
@@ -18,7 +18,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DIST = ROOT / "dist"
-PREFIX = "AEGIS-v0.2.0"
 
 
 def get_version():
@@ -67,6 +66,7 @@ TOP_TOOLS = ["tools/clean_demo_state.py"]
 
 def main():
     version = get_version()
+    prefix = f"AEGIS-v{version}"
     zip_name = f"AEGIS-v{version}-windows.zip"
     zip_path = DIST / zip_name
     sha_path = DIST / f"{zip_name}.sha256"
@@ -81,20 +81,20 @@ def main():
         for fname in TOP_FILES:
             f = ROOT / fname
             if f.exists():
-                zf.write(f, f"{PREFIX}/{fname}")
+                zf.write(f, f"{prefix}/{fname}")
                 count += 1
 
         # 1b. Top-level tools scripts
         for fname in TOP_TOOLS:
             f = ROOT / fname
             if f.exists():
-                zf.write(f, f"{PREFIX}/{fname}")
+                zf.write(f, f"{prefix}/{fname}")
                 count += 1
 
         # 2. aegis/ package
         for f in (ROOT / "aegis").rglob("*"):
             if f.is_file() and want_file(str(f.relative_to(ROOT))):
-                zf.write(f, f"{PREFIX}/{f.relative_to(ROOT)}")
+                zf.write(f, f"{prefix}/{f.relative_to(ROOT)}")
                 count += 1
                 if count % 500 == 0:
                     print(f"  {count} files...")
@@ -104,7 +104,7 @@ def main():
         if cfg.exists():
             for f in cfg.rglob("*"):
                 if f.is_file() and want_file(str(f.relative_to(ROOT))):
-                    zf.write(f, f"{PREFIX}/{f.relative_to(ROOT)}")
+                    zf.write(f, f"{prefix}/{f.relative_to(ROOT)}")
                     count += 1
 
         # 4. data/templates/
@@ -112,7 +112,7 @@ def main():
         if tpl.exists():
             for f in tpl.rglob("*"):
                 if f.is_file():
-                    arc = f"{PREFIX}/data/templates/{f.relative_to(tpl)}"
+                    arc = f"{prefix}/data/templates/{f.relative_to(tpl)}"
                     zf.write(f, arc, compress_type=zipfile.ZIP_STORED)
                     count += 1
                     if count % 2000 == 0:
@@ -126,7 +126,7 @@ def main():
                     rel = f.relative_to(ROOT)
                     if want_tool(str(rel)):
                         try:
-                            zf.write(f, f"{PREFIX}/{rel}")
+                            zf.write(f, f"{prefix}/{rel}")
                             count += 1
                         except OSError:
                             # AV scanner may delete the file during read

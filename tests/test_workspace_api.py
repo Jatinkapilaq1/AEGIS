@@ -382,3 +382,48 @@ def test_report_format_validation_reprompts():
     assert "docx" in REPORT_FORMATS
     assert "excel" in REPORT_FORMATS
     assert "y" not in REPORT_FORMATS
+
+
+# ---- v0.2.1: asset versioning + cache correctness ----
+
+def test_workspace_html_contains_version_placeholder():
+    """workspace.html must contain {{VERSION}} for server-side substitution."""
+    from pathlib import Path
+    html = Path(__file__).resolve().parent.parent / "aegis" / "web" / "static" / "workspace.html"
+    content = html.read_text(encoding="utf-8")
+    assert "{{VERSION}}" in content
+    assert "/css/workspace.css?v={{VERSION}}" in content
+    assert "/js/main.js?v={{VERSION}}" in content
+
+
+def test_index_substitutes_version():
+    """GET / must return HTML with the real version, not the placeholder."""
+    from aegis import __version__
+    with TestClient(app) as client:
+        resp = client.get("/")
+        assert resp.status_code == 200
+        html = resp.text
+        assert "{{VERSION}}" not in html
+        assert f"/css/workspace.css?v={__version__}" in html
+        assert f"/js/main.js?v={__version__}" in html
+
+
+def test_cache_dev_mode():
+    """In development, all assets get no-store/no-cache."""
+    with TestClient(app) as client:
+        resp = client.get("/css/workspace.css")
+        cc = resp.headers.get("cache-control", "")
+        assert "no-store" in cc or "no-cache" in cc
+
+
+def test_release_prefix_derived_from_version():
+    """build_release.py must derive prefix from __version__, not hardcode it."""
+    from pathlib import Path
+    build = (Path(__file__).resolve().parent.parent / "tools" / "build_release.py").read_text()
+    # Must NOT contain a hardcoded version in PREFIX assignment
+    assert 'PREFIX = "AEGIS-v0.2.0"' not in build
+    assert 'PREFIX = "AEGIS-v0.2.1"' not in build
+    # Must derive prefix from get_version()
+    assert "prefix = f\"AEGIS-v{version}\"" in build
+    # zip_name must also derive from version
+    assert "zip_name = f\"AEGIS-v{version}-windows.zip\"" in build

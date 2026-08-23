@@ -44,14 +44,14 @@ AEGIS guides you through each phase. You authorize a target, AEGIS performs auto
 - **Windows** (Linux and macOS are not yet officially validated)
 
 Optional:
-- **[Ollama](https://ollama.com/)** with a pulled model (e.g. `ollama pull llama3.2`) for AI-powered investigation. AEGIS runs in offline mode without it.
+- **[Ollama](https://ollama.com/)** with a pulled model (e.g. `ollama pull llama3.2`) for AI-powered investigation. AEGIS runs in full offline mode without it — scanning, findings, risk, reports all work.
 
 ---
 
 ## Quick Start
 
 ```bash
-git clone <repository-url>
+git clone https://github.com/Jatinkapilaq1/AEGIS.git
 cd AEGIS
 ```
 
@@ -109,15 +109,41 @@ See `.env.example` for the full list.
 
 ### LLM configuration
 
-AEGIS defaults to **Ollama** running locally. If Ollama is not running or unreachable, AEGIS operates in **offline mode** with reduced functionality — automated scanning still works, but AI-powered investigation and remediation suggestions are unavailable.
+AEGIS works with or without a language model. **Without a reachable LLM, AEGIS retains full automated scanning, findings, risk scoring, attack-path analysis, and report generation** — only AI-powered conversation is unavailable.
 
-To use OpenAI instead:
+Run `python web.py --check` before starting to verify your LLM configuration.
+
+#### Option A: Local Ollama (free)
+
+Install [Ollama](https://ollama.com), pull a model, and start the server:
+
+```bash
+ollama pull llama3.2
+ollama serve
+```
+
+Then in `.env`:
+
+```
+AEGIS_LLM_PROVIDER=ollama
+AEGIS_LLM_BASE_URL=http://localhost:11434/v1
+AEGIS_LLM_MODEL=llama3.2
+```
+
+#### Option B: Any OpenAI-compatible provider
+
+AEGIS supports any provider that exposes the OpenAI-compatible `/chat/completions` API, including OpenRouter, OpenAI, Groq, and others.
+
+Example with [OpenRouter](https://openrouter.ai):
 
 ```
 AEGIS_LLM_PROVIDER=openai
-AEGIS_LLM_API_KEY=sk-your-key-here
-AEGIS_LLM_MODEL=gpt-4o
+AEGIS_LLM_BASE_URL=https://openrouter.ai/api/v1
+AEGIS_LLM_API_KEY=<your-key>
+AEGIS_LLM_MODEL=<supported-model>
 ```
+
+> **Note:** Model availability varies by provider. The model `google/gemini-3.5-flash-lite` was validated during development on OpenRouter but may change or become unavailable.
 
 ---
 

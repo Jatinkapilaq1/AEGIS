@@ -4,6 +4,24 @@ All notable changes to AEGIS will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.2.1] - 2026-08-23
+
+### Fixed
+
+- Production static asset caching: cache middleware now correctly applies `max-age=3600` to versioned JS/CSS and `no-cache` to HTML in production mode
+- Cache busting: workspace HTML now references CSS/JS with `?v=<VERSION>` query strings derived from `aegis.__version__`, so upgrading AEGIS automatically invalidates stale browser caches
+- Release artifact builder: ZIP root folder prefix is now derived from the same `__version__` source of truth as the ZIP filename, preventing version mismatches between archive name and contents
+
+### Changed
+
+- OpenRouter/OpenAI-compatible LLM provider documentation added to README
+- `.env.example` updated with accurate Ollama setup instructions and OpenAI-compatible provider examples
+- README public clone URL and LLM configuration section updated
+
+### Added
+
+- LLM grounding regression tests (13 tests): assessment context injection, anti-hallucination, provider failure fallback, secret hygiene, prompt bounds
+
 ## [0.2.0] - 2026-08-22
 
 ### Added
