@@ -4,6 +4,22 @@ All notable changes to AEGIS will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.2.2] - 2026-08-23
+
+### Fixed
+
+- Frontend JS syntax error in renderer.js (`"Like I'm 5"` quoting)
+- Pre-session greeting routing: short messages like "hi", "hello", "hey" no longer trigger scan intent — they return a transient assistant response via the existing `/api/assistant` greeting path
+- Scan target extraction: arbitrary short words (≤2 tokens) can no longer become scan targets — only strings that look like URLs, domains, or IP:port combinations qualify
+- Transient assistant responses are now rendered in the conversation log (user message + AI reply visible immediately, no session created)
+- Dashboard view logic: conversation section is visible when transient messages exist in the log
+
+### Added
+
+- JS syntax release gate: pytest runs `node --check` on every shipped JS module; skips cleanly if Node is not available
+- Browser/bootstrap smoke tests: verifies GET /, HTML content type, JS imports, workspace CSS, and `/api/assistant` endpoint
+- 48 new tests: greeting pattern matching, scan slot extraction, greeting routing through IntentRouter, response structure validation, JS syntax gate, bootstrap smoke
+
 ## [0.2.1] - 2026-08-23
 
 ### Fixed

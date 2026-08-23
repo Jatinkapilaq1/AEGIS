@@ -234,7 +234,9 @@ function syncViewNav(state) {
 
 function syncMainColumn(state) {
   const bound = !!state.context.session_id;
-  const view = bound ? (state.view && state.view.id) || 'assessment' : 'dashboard';
+  const hasLog = logEl && logEl.children.length > 0;
+  const view = bound ? (state.view && state.view.id) || 'assessment'
+    : hasLog ? 'assessment' : 'dashboard';
   setVisible(document.getElementById('dashboard'), view === 'dashboard');
   setVisible(document.getElementById('conversation-section'), view === 'assessment');
   setVisible(document.getElementById('view-findings'), view === 'findings');
@@ -697,9 +699,6 @@ function artifactFor(ref) {
 async function submit(raw) {
   const text = (raw || input.value).trim();
   if (!text) return;
-  // No duplicate turns: composer turns and Fix/Verify/Explain share the threaded
-  // worker through /turn, so while one action is in flight the composer refuses to
-  // start another. (The Send button is also disabled by the app.busy subscribe.)
   if (store.getState().app && store.getState().app.busy) {
     store.notify({ kind: 'warn', message: 'An action is already running — wait for it to finish.' });
     return;
@@ -708,12 +707,30 @@ async function submit(raw) {
   const cmd = /^\//.test(text);
   const route = cmd || !sid ? () => api.intent(text, sid) : () => api.turn(sid, text);
   try {
-    await route();
+    const resp = await route();
     input.value = '';
-    if (!cmd || !sid) await refresh();   // bind the new session + open the SSE stream
+    if (resp && resp.reply && !resp.queued) {
+      renderTransientExchange(text, resp.reply);
+    }
+    if (!cmd || !sid) await refresh();
   } catch (e) {
     markAuthError(e);
     store.notify({ kind: 'error', message: `Request failed: ${e.message}` });
+  }
+}
+
+function renderTransientExchange(userText, replyPayload) {
+  const userEnv = { type: 'user.message', payload: { text: userText } };
+  const userNode = renderEnvelope(userEnv);
+  if (userNode) { logEl.appendChild(userNode); }
+  const aiEnv = { type: 'ai.response', payload: replyPayload };
+  const aiNode = renderEnvelope(aiEnv, {
+    onSelectFinding: (i) => store.set('selection.finding_index', i),
+  });
+  if (aiNode) { logEl.appendChild(aiNode); }
+  logEl.scrollTop = logEl.scrollHeight;
+  if (!store.getState().context.session_id) {
+    store.set('view.id', 'assessment');
   }
 }
 

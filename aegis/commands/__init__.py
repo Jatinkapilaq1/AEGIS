@@ -25,6 +25,17 @@ LLM_CLASSIFY_SYSTEM = (
 
 _ACTIONS = ("scan", "open", "report", "stop", "prefs", "close")
 
+# Pre-session conversational greetings / general questions that must never be routed
+# to intent classification (where the LLM may return "scan" for short inputs like "hi").
+_GREETING_PATTERNS = re.compile(
+    r"^\s*(hi+|hello|hey|howdy|yo+|greetings|sup|what's up|thanks|thank you|thank"
+    r"|who are you|what can you (do|help)|how (does|do) (aegis|this work|you work)"
+    r"|can you help|what do you (do|think|mean)|tell me about yourself"
+    r"|what is aegis|how does aegis work"
+    r"|\?+\s*)\s*$",
+    re.IGNORECASE,
+)
+
 # Pre-compiled keyword patterns: single words use \b word-boundary matching to avoid
 # false positives (e.g. "assess" inside "assessment"), multi-word phrases use substring
 # matching (specific enough to not need boundaries).
@@ -94,7 +105,7 @@ def _slots(message, name):
                     "check", "start", "injection", "finding", "app"}
             cand = toks[-1].strip(",.;") if toks else ""
             looks_host = "://" in cand or "." in cand or ":" in cand
-            if cand and (looks_host or len(toks) <= 2) and cand.lower() not in stop:
+            if cand and looks_host and cand.lower() not in stop:
                 slots["target"] = cand
     elif name == "report":
         fmt = re.search(r"\b(pdf|docx|excel)\b", m.lower())
@@ -201,6 +212,17 @@ class IntentRouter:
             ctx = Context()
         ctx.author = author or "aegis"
         ctx.owner = owner or "anonymous"
+        session = ctx.session if ctx else None
+
+        # Pre-session greeting intercept: when no session is bound and the message is a
+        # conversational greeting / general question, return a transient assistant response
+        # instead of routing through intent classification (where short inputs like "hi"
+        # can be misclassified as "scan" and turned into bogus targets like http://HI).
+        if not session and _GREETING_PATTERNS.search(message or ""):
+            response = self.builder.greeting(message)
+            return {"type": "transient", "intent": "greeting", "slots": {},
+                    "session": None, "response": response}
+
         name, slots = classify(message)
         if name is None:
             name = self._llm_classify(message)
@@ -208,7 +230,6 @@ class IntentRouter:
         if name is None:
             name = "explain"
         intent = registry.get_intent(name)
-        session = ctx.session if ctx else None
 
         missing = self._missing(intent, slots, ctx)
         if missing:
