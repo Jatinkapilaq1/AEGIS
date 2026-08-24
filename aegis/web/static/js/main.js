@@ -189,17 +189,7 @@ const sessionPanel = new Sidebar(document.getElementById('sidebar-sessions'), {
 
 const dashboardEl = document.getElementById('dashboard');
 const dashboard = dashboardEl && new Dashboard(dashboardEl, {
-  onNew: (url) => {
-    if (url) {
-      assessmentModal.open();
-      setTimeout(() => {
-        const input = document.getElementById('am-target');
-        if (input) { input.value = url; input.dispatchEvent(new Event('input')); }
-      }, 50);
-    } else {
-      assessmentModal.open();
-    }
-  },
+  onNew: () => { assessmentModal.open(); },
   onSelectSession: (sid) => { selectSession(sid); },
   onRetry: () => boot(),
   onSuggest: (prompt) => { submit(prompt); },

@@ -4,6 +4,15 @@ All notable changes to AEGIS will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.2.5] - 2026-08-23
+
+### Fixed
+
+- Landing-page input now routes through the conversational submit path instead of opening the assessment modal, preventing "Hi" from being normalized to "http://Hi" and triggering a scan
+- Assessment modal target validation rejects plain words (Hi, hello, thanks, etc.) by requiring bare input to match a hostname/IP pattern before auto-prefixing http://
+- Dashboard landing button changed from "Assess" to "Send" with text input instead of URL input to reflect conversational behavior
+- Added 7 new regression tests covering dashboard input wiring, HOST_RE validation, greeting routing, and scan path preservation (903 total)
+
 ## [0.2.4] - 2026-08-23
 
 ### Fixed

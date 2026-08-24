@@ -112,21 +112,24 @@ export class Dashboard {
 
     wrap.appendChild(el('div', 'dash-welcome-title', 'What can I help you with?'));
     wrap.appendChild(el('div', 'dash-welcome-desc',
-      'AEGIS is an AI security analyst. Enter a target URL below or choose a prompt to begin.'));
+      'AEGIS is an AI security analyst. Ask a question or enter a target to begin.'));
 
     const inputWrap = el('div', 'dash-prompt-input-wrap');
     const input = el('input', 'am-input dash-prompt-input');
-    input.type = 'url';
+    input.type = 'text';
     input.spellcheck = false;
-    input.placeholder = 'Enter target URL (e.g. https://example.com)';
+    input.placeholder = 'Ask AEGIS anything...';
     inputWrap.appendChild(input);
-    const goBtn = el('button', 'btn primary', 'Assess');
+    const goBtn = el('button', 'btn primary', 'Send');
     goBtn.onclick = () => {
       const val = (input.value || '').trim();
-      if (val) this.onNew(val);
+      if (val) { this.onSuggest(val); input.value = ''; }
     };
     input.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') { e.preventDefault(); goBtn.click(); }
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        goBtn.click();
+      }
     });
     inputWrap.appendChild(goBtn);
     wrap.appendChild(inputWrap);

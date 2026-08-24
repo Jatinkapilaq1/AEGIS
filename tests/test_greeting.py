@@ -335,3 +335,82 @@ def test_assistant_endpoint(_live_server):
     assert data.get("kind") == "chat"
     assert isinstance(data.get("text"), str)
     assert len(data["text"]) > 0
+
+
+# ---------------------------------------------------------------------------
+# 8. Landing-page interaction correctness (v0.2.5 regression)
+# ---------------------------------------------------------------------------
+
+def test_dashboard_uses_conversational_submit():
+    """dashboard.js _welcome() input must call onSuggest (conversational), not
+    onNew (assessment modal). This is the exact v0.2.4 bug path."""
+    src = open(os.path.join(JS_DIR, "dashboard.js"), encoding="utf-8").read()
+    # The _welcome input handler must route through onSuggest, not onNew
+    assert "this.onSuggest(val)" in src, "Landing input must call onSuggest"
+    # The input must NOT be type=url (which forces browser URL validation)
+    assert "input.type = 'url'" not in src or "input.type = 'text'" in src, (
+        "Landing input must be type=text, not type=url"
+    )
+
+
+def test_dashboard_button_label_is_send():
+    """Landing button should say 'Send', not 'Assess'."""
+    src = open(os.path.join(JS_DIR, "dashboard.js"), encoding="utf-8").read()
+    assert "'Send'" in src, "Landing button label should be 'Send'"
+
+
+def test_newassessment_has_host_validation():
+    """newAssessment.js must validate bare input looks like a host before
+    auto-prefixing http://. This prevents 'Hi' -> 'http://Hi'."""
+    src = open(os.path.join(JS_DIR, "newAssessment.js"), encoding="utf-8").read()
+    assert "HOST_RE" in src, "newAssessment.js must define HOST_RE"
+
+
+def test_newassessment_rejects_plain_words():
+    """HOST_RE in newAssessment.js must reject plain English words."""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(
+        "newAssessment", os.path.join(JS_DIR, "newAssessment.js"))
+    # Can't import ES modules directly, so extract HOST_RE and test it via regex
+    src = open(os.path.join(JS_DIR, "newAssessment.js"), encoding="utf-8").read()
+    # Extract the HOST_RE pattern
+    import re
+    m = re.search(r"HOST_RE\s*=\s*/(.*?)/", src)
+    assert m, "HOST_RE not found in newAssessment.js"
+    host_re = re.compile(m.group(1))
+    for word in ["Hi", "hello", "thanks", "please", "scan this", "website"]:
+        assert not host_re.match(word), f"HOST_RE should reject {word!r}"
+    for host in ["example.com", "127.0.0.1", "127.0.0.1:8123", "localhost",
+                 "localhost:8123", "my.site.com"]:
+        assert host_re.match(host), f"HOST_RE should accept {host!r}"
+
+
+# ---------------------------------------------------------------------------
+# 9. API-level browser path regression (v0.2.4 bug)
+# ---------------------------------------------------------------------------
+
+def test_hi_creates_no_session_via_intent():
+    """'Hi' through IntentRouter must return a greeting, never create a session.
+    This is the exact v0.2.4 browser bug: dashboard sent 'Hi' to the modal
+    which created http://Hi."""
+    router = _make_router()
+    result = router.route("Hi")
+    assert result["ok"] is True
+    assert result["queued"] is False
+    assert result["reply"]["intent"] == "greeting"
+
+
+def test_what_can_you_do_creates_no_session():
+    """'What can you do?' must not create a session."""
+    router = _make_router()
+    result = router.route("What can you do?")
+    assert result["ok"] is True
+    assert result["queued"] is False
+
+
+def test_scan_explicit_still_works():
+    """/scan http://127.0.0.1:8123 must still create a session."""
+    router = _make_router()
+    result = router.route("/scan http://127.0.0.1:8123")
+    assert result["ok"] is True
+    assert result["queued"] is True

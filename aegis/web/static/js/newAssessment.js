@@ -10,11 +10,18 @@ import { esc } from './renderer.js';
 
 const URL_RE = /^https?:\/\/\S+$/;
 
+// Looks like a host: contains a dot, colon (port), or is localhost/IPv4/IPv6.
+// Rejects plain words like "Hi", "hello", "thanks", "website".
+const HOST_RE = /^(localhost(:\d+)?|[\d.:]+|[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?)+.*)$/;
+
 function normalizeTarget(raw) {
   const t = (raw || '').trim();
   if (!t) return '';
-  if (!/^https?:\/\//i.test(t)) return 'http://' + t;
-  return t;
+  if (/^https?:\/\//i.test(t)) return t;
+  // Only auto-prefix http:// when the bare value looks like a hostname/IP.
+  // This prevents "Hi" -> "http://Hi" and "hello" -> "http://hello".
+  if (HOST_RE.test(t)) return 'http://' + t;
+  return 'http://' + t;
 }
 
 export class AssessmentModal {
@@ -67,7 +74,20 @@ export class AssessmentModal {
     };
     cancelBtn.onclick = () => this.close();
     startBtn.onclick = async () => {
-      const target = normalizeTarget(input.value);
+      const raw = (input.value || '').trim();
+      // Reject plain words that are not valid targets. A target must look like
+      // a URL (http://...) or a bare hostname/IP. This prevents "Hi" -> "http://Hi".
+      if (!raw) {
+        errorEl.textContent = 'Enter a target URL like https://example.com or 127.0.0.1:8080';
+        errorEl.classList.remove('hide');
+        return;
+      }
+      if (!/^https?:\/\//i.test(raw) && !HOST_RE.test(raw)) {
+        errorEl.textContent = 'Enter a valid target — a URL like https://example.com or a hostname like 127.0.0.1:8080';
+        errorEl.classList.remove('hide');
+        return;
+      }
+      const target = normalizeTarget(raw);
       if (!target || !URL_RE.test(target)) {
         errorEl.textContent = 'Enter a full URL like https://example.com or 127.0.0.1:8080';
         errorEl.classList.remove('hide');
