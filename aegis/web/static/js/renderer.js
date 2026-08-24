@@ -1,4 +1,4 @@
-﻿// ConversationRenderer (Architectural Correction #1, Addition #3).
+// ConversationRenderer (Architectural Correction #1, Addition #3).
 //
 // The renderer is the ONLY component that turns conversation contract frames into UI.
 // It is a pure function of a structured envelope (aegis.events.v1) -> an HTMLElement,
@@ -21,7 +21,7 @@ export const STATE_LABELS = {
   done: 'complete', error: 'failed', interrupted: 'interrupted',
 };
 
-// CR3 freshness mirror of aegis.reasoning.freshness.state_of (contract Â§5.4):
+// CR3 freshness mirror of aegis.reasoning.freshness.state_of (contract §5.4):
 // computed on render against the latest snapshot versions, never stored as a claim.
 // `partial_reason` on the envelope wins (capped/truncated/derived-on-read); a source
 // input that has moved past the envelope's snapshot is `earlier snapshot`; else `current`.
@@ -54,7 +54,7 @@ function el(tag, className, text) {
   return node;
 }
 
-// CR3 deep-link ref chip (Â§7, Â§2.4). `opts.refInfo(ref)` resolves a finding/evid/node
+// CR3 deep-link ref chip (§7, §2.4). `opts.refInfo(ref)` resolves a finding/evid/node
 // deep link against the live store (pure, deterministic); the chip renders its tier and
 // restores the exact context via `opts.onSelectRef(ref, info)`. A hypothesis tier is
 // always labeled and styled as such - a clickable AI reference never launders a
@@ -67,13 +67,13 @@ function refChip(ref, opts) {
   const refInfo = opts && opts.refInfo;
   const info = refInfo ? refInfo(ref) : null;
   if (info && info.present) {
-    const label = info.label ? `${ref} Â· ${info.label}` : ref;
+    const label = info.label ? `${ref} · ${info.label}` : ref;
     chip.textContent = '';
     chip.appendChild(el('span', 'ref-text', label));
     if (info.tier === 'hypothesis') chip.appendChild(el('span', 'ref-tier hypothesis', 'hypothesis'));
     else if (info.tier) chip.appendChild(el('span', `ref-tier ${info.tier}`, info.tier));
     chip.classList.add(`ref-${info.kind || 'ref'}`);
-    chip.title = `${label} â€” ${info.tier || 'observed'}`;
+    chip.title = `${label} — ${info.tier || 'observed'}`;
     chip.onclick = () => opts.onSelectRef(ref, info);
   } else if (info) {
     chip.classList.add('missing');
@@ -87,9 +87,9 @@ function refChip(ref, opts) {
 
 // ---- frame builders ---------------------------------------------------------
 
-// CR4-B (participant contract Â§3): conversation/artifact frames carry `payload.author`
+// CR4-B (participant contract §3): conversation/artifact frames carry `payload.author`
 // projected 1:1 from the producer (the bus never synthesizes it). Only non-orchestrator
-// authors get a chip â€” author === "aegis" (or absent) renders exactly as before.
+// authors get a chip — author === "aegis" (or absent) renders exactly as before.
 function authorChip(env) {
   const author = env && env.payload && env.payload.author;
   if (!author || author === 'aegis') return null;
@@ -116,7 +116,7 @@ function intentFrame(env, opts) {
   if (p.capability) chip.appendChild(el('span', 'intent-cap', p.capability));
   const slots = p.slots || {};
   const parts = Object.entries(slots).filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`);
-  if (parts.length) chip.appendChild(el('span', 'intent-slots', parts.join(' Â· ')));
+  if (parts.length) chip.appendChild(el('span', 'intent-slots', parts.join(' · ')));
   m.appendChild(chip);
   if (opts && opts.onIntent) opts.onIntent(p.intent, p.slots);
   const a = authorChip(env);
@@ -133,7 +133,7 @@ function responseFrame(env, opts) {
   const wrap = el('div', 'msg-body');
   const card = el('div', 'resp-card');
 
-  // P2: Natural assistant response â€” no technical header by default.
+  // P2: Natural assistant response — no technical header by default.
   // The /intent tag and hypothesis/offline badges are inside the collapsible provenance.
 
   if (p.text) {
@@ -314,7 +314,7 @@ function noticeFrame(env) {
   // P7: Compress authorization/interrupted states into one polished message
   if (type === 'assessment.interrupted') {
     kind = 'notice interrupted';
-    text = text || 'Assessment interrupted â€” partial results were preserved.';
+    text = text || 'Assessment interrupted — partial results were preserved.';
   } else if (type === 'assessment.failed') {
     kind = 'notice error';
     text = text || 'Assessment failed.';
@@ -325,8 +325,8 @@ function noticeFrame(env) {
       kind = 'notice warn';
       const target = env.payload.target || '';
       text = target
-        ? `Authorization required â€” confirm that you own or have permission to assess ${target}.`
-        : 'Authorization required â€” confirm that you own or have permission to assess this target.';
+        ? `Authorization required — confirm that you own or have permission to assess ${target}.`
+        : 'Authorization required — confirm that you own or have permission to assess this target.';
     } else {
       kind = 'notice ok';
       text = text || 'Assessment started.';
@@ -336,7 +336,7 @@ function noticeFrame(env) {
   else if (type === 'session.closed') kind = 'notice';
   else if (type === 'target.authorization_required') {
     kind = 'notice warn';
-    text = text || 'Authorization required â€” confirm that you own or have permission to assess this target.';
+    text = text || 'Authorization required — confirm that you own or have permission to assess this target.';
   }
   const m = el('div', 'msg msg-assistant');
   const avatar = el('div', 'msg-avatar', 'A');
@@ -390,7 +390,7 @@ function artifactFrame(env, opts) {
   if (manifest && manifest.summary) card.appendChild(el('div', 'artifact-summary', manifest.summary));
   if (manifest && manifest.origin) {
     card.appendChild(el('div', 'artifact-origin',
-      `${manifest.origin.provider || ''} Â· ${manifest.origin.mode || ''}`));
+      `${manifest.origin.provider || ''} · ${manifest.origin.mode || ''}`));
   }
   if (manifest && manifest.download) {
     const a = el('a', 'btn small', 'Open artifact');
@@ -478,4 +478,3 @@ export function renderEnvelope(env, opts = {}) {
     default: return null;   // status frames handled by the view, not the log
   }
 }
-

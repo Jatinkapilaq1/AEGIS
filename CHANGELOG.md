@@ -4,6 +4,13 @@ All notable changes to AEGIS will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.2.3] - 2026-08-23
+
+### Fixed
+
+- Restored clean UTF-8 text in renderer.js after Windows PowerShell encoding corruption introduced mojibake into v0.2.2.
+- Preserved the v0.2.2 frontend syntax fix for the "Like I'm 5" label without altering any other renderer content.
+
 ## [0.2.2] - 2026-08-23
 
 ### Fixed
