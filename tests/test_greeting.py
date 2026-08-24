@@ -258,7 +258,37 @@ def test_js_syntax(js_file):
 
 
 # ---------------------------------------------------------------------------
-# 6. Browser/bootstrap smoke — server returns valid HTML + JS loads
+# 6. Frontend mojibake regression — shipped text files must be clean UTF-8
+# ---------------------------------------------------------------------------
+
+_MOJIBAKE = ["\u00c2", "\u201c", "\u2022", "\u2019", "\u201d", "\u2018", "\ufeff"]
+
+FRONTEND_GLOBS = [
+    os.path.join(JS_DIR, "*.js"),
+    os.path.join(os.path.dirname(JS_DIR), "css", "*.css"),
+    os.path.join(os.path.dirname(JS_DIR), "*.html"),
+]
+
+
+@pytest.mark.parametrize(
+    "text_file",
+    sorted(f for pat in FRONTEND_GLOBS for f in glob.glob(pat)),
+    ids=lambda p: os.path.basename(p),
+)
+def test_frontend_no_mojibake(text_file):
+    """Shipped frontend text files must not contain mojibake or BOM."""
+    content = open(text_file, "r", encoding="utf-8").read()
+    for bad in _MOJIBAKE:
+        assert bad not in content, (
+            f"Mojibake marker {bad!r} found in {os.path.basename(text_file)}"
+        )
+    assert not content.startswith("\ufeff"), (
+        f"UTF-8 BOM found in {os.path.basename(text_file)}"
+    )
+
+
+# ---------------------------------------------------------------------------
+# 7. Browser/bootstrap smoke — server returns valid HTML + JS loads
 # ---------------------------------------------------------------------------
 
 BASE = f"http://{settings.BIND_HOST}:{settings.BIND_PORT}"
