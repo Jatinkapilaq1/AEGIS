@@ -4,6 +4,13 @@ All notable changes to AEGIS will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.2.4] - 2026-08-23
+
+### Fixed
+
+- pytest LLM hermeticity: conftest forces offline env vars before any AEGIS imports, preventing a real .env OpenRouter key from leaking into tests
+- Null provider response hardening: LLM.chat safely handles HTTP 200 responses with null/empty/malformed content instead of raising AttributeError
+
 ## [0.2.3] - 2026-08-23
 
 ### Fixed

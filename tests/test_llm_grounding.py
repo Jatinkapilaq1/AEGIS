@@ -205,3 +205,122 @@ def test_no_rce_in_findings_rejected():
     assert "remote code execution" not in resp["text"].lower() or \
            "not" in resp["text"].lower() or \
            "no" in resp["text"].lower()
+
+
+# ---------------------------------------------------------------------------
+# Null / malformed provider response hardening
+# ---------------------------------------------------------------------------
+
+from aegis.reasoning.llm import LLM, MockReasoner
+
+
+def _make_llm_enabled():
+    """LLM instance with enabled=True (bypass probe)."""
+    llm = LLM.__new__(LLM)
+    llm.enabled = True
+    return llm
+
+
+def _mock_post(payload):
+    """Return a mock requests.post that responds with the given JSON payload."""
+    resp = MagicMock()
+    resp.status_code = 200
+    resp.json.return_value = payload
+    resp.raise_for_status.return_value = None
+    return MagicMock(return_value=resp)
+
+
+def test_null_content_returns_mock():
+    """HTTP 200 with content=null must not raise, must return mock fallback."""
+    llm = _make_llm_enabled()
+    with patch("aegis.reasoning.llm.requests.post", _mock_post(
+        {"choices": [{"message": {"content": None}}]}
+    )):
+        result = llm.chat("system", "user")
+    assert isinstance(result, str)
+    assert len(result) > 0
+    assert "mock" in result.lower() or "offline" in result.lower()
+
+
+def test_empty_choices_returns_mock():
+    """HTTP 200 with empty choices list must not raise."""
+    llm = _make_llm_enabled()
+    with patch("aegis.reasoning.llm.requests.post", _mock_post(
+        {"choices": []}
+    )):
+        result = llm.chat("system", "user")
+    assert isinstance(result, str)
+    assert len(result) > 0
+
+
+def test_missing_content_key_returns_mock():
+    """HTTP 200 with message object missing content key must not raise."""
+    llm = _make_llm_enabled()
+    with patch("aegis.reasoning.llm.requests.post", _mock_post(
+        {"choices": [{"message": {}}]}
+    )):
+        result = llm.chat("system", "user")
+    assert isinstance(result, str)
+    assert len(result) > 0
+
+
+def test_empty_string_content_returns_mock():
+    """HTTP 200 with content='' (empty string) must fall back to mock."""
+    llm = _make_llm_enabled()
+    with patch("aegis.reasoning.llm.requests.post", _mock_post(
+        {"choices": [{"message": {"content": ""}}]}
+    )):
+        result = llm.chat("system", "user")
+    assert isinstance(result, str)
+    assert len(result) > 0
+
+
+def test_whitespace_only_content_returns_mock():
+    """HTTP 200 with content='   ' (whitespace only) must fall back to mock."""
+    llm = _make_llm_enabled()
+    with patch("aegis.reasoning.llm.requests.post", _mock_post(
+        {"choices": [{"message": {"content": "   "}}]}
+    )):
+        result = llm.chat("system", "user")
+    assert isinstance(result, str)
+    assert len(result) > 0
+
+
+def test_valid_content_returned():
+    """HTTP 200 with valid content is returned as-is (stripped)."""
+    llm = _make_llm_enabled()
+    with patch("aegis.reasoning.llm.requests.post", _mock_post(
+        {"choices": [{"message": {"content": "  Real answer  "}}]}
+    )):
+        result = llm.chat("system", "user")
+    assert result == "Real answer"
+
+
+def test_malformed_payload_never_raises():
+    """Any completely unexpected payload structure must not raise."""
+    llm = _make_llm_enabled()
+    for bad_payload in [
+        {},
+        {"not_choices": []},
+        {"choices": "not a list"},
+        {"choices": [None]},
+        {"choices": [{"no_message": True}]},
+    ]:
+        with patch("aegis.reasoning.llm.requests.post", _mock_post(bad_payload)):
+            result = llm.chat("system", "user")
+        assert isinstance(result, str), f"Failed for payload: {bad_payload}"
+
+
+# ---------------------------------------------------------------------------
+# Hermeticity: tests must remain offline even with a simulated real .env
+# ---------------------------------------------------------------------------
+
+def test_llm_offline_despite_env_key(monkeypatch):
+    """Even if AEGIS_LLM_API_KEY is set to a real-looking value, the test
+    environment must keep LLM offline (conftest forces empty key)."""
+    # conftest already forces AEGIS_LLM_API_KEY="" at process start.
+    # Verify that the settings module sees the forced value, not a leaked key.
+    from config import settings
+    assert settings.LLM_API_KEY == "", (
+        f"LLM_API_KEY should be empty in tests, got: {settings.LLM_API_KEY!r}"
+    )

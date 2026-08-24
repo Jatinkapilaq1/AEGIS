@@ -8,6 +8,20 @@ from aegis.observability import get_logger
 _log = get_logger(__name__)
 
 
+def _extract_content(data):
+    """Safely extract assistant text from an OpenAI-compatible chat completion.
+
+    Raises KeyError/IndexError/TypeError/ValueError on any malformed payload so
+    the caller can fall back to MockReasoner.  Never logs API keys.
+    """
+    choices = data["choices"]
+    message = choices[0]["message"]
+    content = message["content"]
+    if not isinstance(content, str) or not content.strip():
+        raise ValueError("empty or non-string content")
+    return content.strip()
+
+
 class LLM:
     def __init__(self):
         self.enabled = self._probe()
@@ -44,10 +58,15 @@ class LLM:
                 timeout=120,
             )
             resp.raise_for_status()
-            return resp.json()["choices"][0]["message"]["content"].strip()
+            return _extract_content(resp.json())
         except requests.RequestException as exc:
             ui.warn(f"LLM call failed ({exc}) - falling back to mock.")
             _log.warning("llm.failed", "llm failed",
+                         {"provider": settings.LLM_PROVIDER, "model": settings.LLM_MODEL})
+            return MockReasoner().respond(system, user)
+        except (KeyError, IndexError, TypeError, ValueError) as exc:
+            ui.warn(f"LLM response malformed ({exc}) - falling back to mock.")
+            _log.warning("llm.malformed", "llm returned malformed payload",
                          {"provider": settings.LLM_PROVIDER, "model": settings.LLM_MODEL})
             return MockReasoner().respond(system, user)
 
